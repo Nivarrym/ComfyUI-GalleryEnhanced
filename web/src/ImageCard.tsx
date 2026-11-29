@@ -649,7 +649,7 @@ const ImageCard = memo(function ImageCard({
                         aria-label={`${favorite ? 'Remove' : 'Add'} ${image.name} ${favorite ? 'from' : 'to'} favorites`}
                     />
                 </Tooltip>
-                <Tooltip title={trash ? 'Remove trash mark (Space)' : 'Mark as trash (Space)'}>
+                <Tooltip title={trash ? 'Remove trash mark (Backspace)' : 'Mark as trash (Backspace)'}>
                     <Button
                         className={`gallery-card-action gallery-mark-trash${trash ? ' is-active' : ''}`}
                         shape="circle"

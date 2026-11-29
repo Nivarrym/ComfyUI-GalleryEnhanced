@@ -12,8 +12,9 @@ metadata, graph loaders and batch management.
 
 - **Selection & batch actions** — Ctrl/Cmd+click, Shift+range, box selection,
   select all, batch ZIP download and batch delete.
-- **Trash & favorites** — Space marks trash, F marks favorite; muted cards,
-  card icons, preview auto-advance and **No filter / Favorites / Trash** filter.
+- **Trash & favorites** — Backspace marks trash, F marks favorite, Space
+  opens/closes the preview; muted cards, card icons, preview auto-advance and
+  **No filter / Favorites / Trash** filter.
 - **Quick trash cleanup** — top-bar trash button deletes marked assets with an
   optional From/To date-time range.
 - **Folder editing** — create, rename and delete empty folders from the sidebar

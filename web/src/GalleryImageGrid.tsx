@@ -100,13 +100,13 @@ const GalleryImageGrid = () => {
         }
         if (image.type === 'audio') {
             return (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', pointerEvents: 'none' }}>
                     <h2 style={{ color: 'white', marginBottom: '24px', maxWidth: '80%', textAlign: 'center', wordWrap: 'break-word' }}>
                         {image.name}
                     </h2>
                     <audio
                         key={image.name}
-                        style={{ maxWidth: "-webkit-fill-available", width: "80%" }}
+                        style={{ maxWidth: "-webkit-fill-available", width: "80%", pointerEvents: 'auto' }}
                         src={assetUrl(image)}
                         autoPlay={true}
                         controls={true}
@@ -180,8 +180,10 @@ const GalleryImageGrid = () => {
         }
     }, [setPreviewAssetUrl, setPreviewingVideo, setPreviewMode]);
 
-    // Space marks the current preview image as trash; move to the next image,
-    // optionally skipping images that already carry the trash mark.
+    // Backspace marks the current preview image as trash and moves to the next
+    // image, optionally skipping images that already carry the trash mark. The
+    // image the preview lands on becomes the active selection so follow-up
+    // actions target what the user is now looking at.
     useEffect(() => {
         const advanceAfterTrash = () => {
             if (!previewOpen || previewableImages.length === 0) return;
@@ -194,12 +196,28 @@ const GalleryImageGrid = () => {
                 if (settings.skipTrashWhenAdvancing && isAssetTrashed(candidate.url)) continue;
                 setPreviewCurrent(nextIndex);
                 setPreviewAssetUrl(candidate.url);
+                setPreviewingVideo(
+                    candidate.type === 'media' || candidate.type === 'audio' || candidate.type === '3d'
+                        ? candidate.name
+                        : undefined,
+                );
+                selectImage(candidate.url, {});
                 return;
             }
         };
         window.addEventListener('gallery:preview-advance', advanceAfterTrash);
         return () => window.removeEventListener('gallery:preview-advance', advanceAfterTrash);
-    }, [previewOpen, previewCurrent, previewableImages, previewAssetUrl, settings.skipTrashWhenAdvancing, isAssetTrashed, setPreviewAssetUrl]);
+    }, [
+        previewOpen,
+        previewCurrent,
+        previewableImages,
+        previewAssetUrl,
+        settings.skipTrashWhenAdvancing,
+        isAssetTrashed,
+        selectImage,
+        setPreviewAssetUrl,
+        setPreviewingVideo,
+    ]);
 
     useEffect(() => {
         setPreviewCurrent((current) => {

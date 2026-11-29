@@ -4,6 +4,18 @@ All notable changes in **ComfyUI-Gallery-Fork** relative to the upstream
 [PanicTitan/ComfyUI-Gallery](https://github.com/PanicTitan/ComfyUI-Gallery),
 starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
+## Unreleased
+
+- **Preview hotkeys:** Space now opens the preview of the card under the pointer
+  and closes an open preview. Backspace replaces Space for the trash mark.
+- **Trash targeting:** outside the preview Backspace only marks the asset under
+  the pointer; it no longer falls back to the active multi-selection. Inside the
+  preview it marks the previewed asset and advances to the next one, which then
+  becomes the active selection.
+- **Preview backdrop:** only the media itself swallows clicks; the filename row,
+  padding and other empty space around the image now close the preview.
+- Delete remains the shortcut for deleting the selected assets.
+
 ## 2.20.3
 
 - **Source workflow:** the card action now opens the embedded graph in a new

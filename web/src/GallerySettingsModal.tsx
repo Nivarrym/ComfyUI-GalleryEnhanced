@@ -200,7 +200,7 @@ const GallerySettingsModal = () => {
                             />
                         </div>
                         <Typography.Text type="secondary" className="gallery-settings-hint">
-                            Space — toggle trash (preview advances) · F — toggle favorite ·
+                            Space — open/close preview · Backspace — toggle trash (preview advances) · F — toggle favorite ·
                             Ctrl/Cmd+click — toggle · Shift+click — range · drag empty space — box select ·
                             Ctrl+A — select all · Delete — delete · Esc — clear
                         </Typography.Text>

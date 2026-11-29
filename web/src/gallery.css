@@ -374,6 +374,17 @@
     object-fit: contain;
 }
 
+/* Only the media itself should swallow clicks in the preview. The shell adds
+   a filename row and vertical padding around the image; without this, clicks
+   in that padding are a dead zone instead of closing the preview. */
+.ant-image-preview-root .ant-image-preview-img-wrapper > .gallery-preview-image-shell {
+    pointer-events: none;
+}
+
+.ant-image-preview-root .gallery-preview-image-shell .ant-image-preview-img {
+    pointer-events: auto;
+}
+
 /* Info view is a normal fixed overlay so it can be closed/reopened reliably. */
 .gallery-info-overlay {
     position: fixed;

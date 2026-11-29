@@ -19,7 +19,7 @@ import { openMaskEditor } from './GalleryMask';
 
 /**
  * Floating selection actions: batch download, batch delete, select all, clear.
- * The same delete flow is triggered by the Delete/Backspace keyboard shortcut.
+ * The same delete flow is triggered by the Delete keyboard shortcut.
  */
 const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
     const {

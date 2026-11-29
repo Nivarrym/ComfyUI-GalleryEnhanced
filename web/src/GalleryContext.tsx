@@ -710,8 +710,56 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             return;
         }
         if (!open || typing) return;
-        if (!event.repeat && (event.code === 'Space' || event.code === 'KeyF')) {
-            const previewOpen = !!document.querySelector('.ant-image-preview-root');
+        const anotherModalOpen = () => Array.from(document.querySelectorAll<HTMLElement>('.ant-modal-wrap'))
+            .filter((element) => element.getAttribute('style')?.includes('display: none') !== true && getComputedStyle(element).display !== 'none')
+            .length > 1;
+        const previewRootOpen = () => !!document.querySelector('.ant-image-preview-root');
+        // Another dialog (settings, confirmation or the metadata overlay) owns
+        // the keyboard while it is open.
+        const overlayOwnsKeyboard = () => anotherModalOpen() || !!document.querySelector('.gallery-info-overlay');
+        // Space is the preview toggle: open the card under the pointer, or
+        // close the preview that is already open.
+        if (!event.repeat && event.code === 'Space') {
+            if (overlayOwnsKeyboard()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            if (previewRootOpen()) {
+                // The close button lives in a separate operations portal, not
+                // inside the preview dialog root.
+                document.querySelector<HTMLElement>('.ant-image-preview-operations-wrapper .ant-image-preview-close')?.click();
+            } else if (hoveredAssetUrl) {
+                const hoveredItem = imagesDetailsList.find((item) => item.url === hoveredAssetUrl);
+                document.getElementById(hoveredAssetUrl)?.click();
+                // Mirror the preview's own navigation so media previews hide
+                // the image-only zoom toolbar.
+                setPreviewingVideo(
+                    hoveredItem && (hoveredItem.type === 'media' || hoveredItem.type === 'audio' || hoveredItem.type === '3d')
+                        ? hoveredItem.name
+                        : undefined,
+                );
+            }
+            return;
+        }
+        // Backspace toggles the trash mark. Inside the preview it targets the
+        // previewed asset; in the grid it targets the asset under the pointer.
+        // The active multi-selection is deliberately never used here.
+        if (!event.repeat && event.code === 'Backspace') {
+            if (overlayOwnsKeyboard()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            const previewOpen = previewRootOpen();
+            const targetUrl = previewOpen ? previewAssetUrl : hoveredAssetUrl;
+            if (!targetUrl) return;
+            const result = toggleAssetTag(targetUrl, 'trash');
+            if (previewOpen && result) {
+                window.dispatchEvent(new CustomEvent('gallery:preview-advance'));
+            }
+            return;
+        }
+        if (!event.repeat && event.code === 'KeyF') {
+            const previewOpen = previewRootOpen();
             const targetUrls = previewOpen
                 ? (previewAssetUrl ? [previewAssetUrl] : [])
                 : (selectedImages.length > 0
@@ -721,12 +769,10 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             event.preventDefault();
             event.stopPropagation();
             event.stopImmediatePropagation();
-            const tag = event.code === 'Space' ? 'trash' : 'favorite';
-            const result = targetUrls.length === 1
-                ? toggleAssetTag(targetUrls[0], tag)
-                : toggleAssetTagForUrls(targetUrls, tag);
-            if (tag === 'trash' && previewOpen && result && targetUrls.length === 1) {
-                window.dispatchEvent(new CustomEvent('gallery:preview-advance'));
+            if (targetUrls.length === 1) {
+                toggleAssetTag(targetUrls[0], 'favorite');
+            } else {
+                toggleAssetTagForUrls(targetUrls, 'favorite');
             }
             return;
         }
@@ -735,9 +781,6 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             selectAllVisible();
             return;
         }
-        const anotherModalOpen = () => Array.from(document.querySelectorAll<HTMLElement>('.ant-modal-wrap'))
-            .filter((element) => element.getAttribute('style')?.includes('display: none') !== true && getComputedStyle(element).display !== 'none')
-            .length > 1;
         if (event.code === 'Escape' && selectedImages.length > 0) {
             // Image preview and nested modals own their Escape handling.
             if (document.querySelector('.ant-image-preview-root')) return;
@@ -752,7 +795,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             setOpen(false);
             return;
         }
-        if ((event.code === 'Delete' || event.code === 'Backspace') && selectedImages.length > 0) {
+        if (event.code === 'Delete' && selectedImages.length > 0) {
             // A plain preview is a read-only viewer: Delete must not touch the
             // selection while it is open. Selection previews explicitly allow it.
             if (document.querySelector('.ant-image-preview-root') && previewModeRef.current !== 'selection') {

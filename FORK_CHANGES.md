@@ -37,7 +37,7 @@ is the unmodified 2.7.1 import.
   Hold Ctrl/Cmd while dragging to add to the existing selection. The marquee
   auto-scrolls the virtualized grid near the edges.
 - **Ctrl/Cmd+A** selects all visible/filtered assets, **Esc** clears the
-  selection, **Delete/Backspace** deletes the selected assets.
+  selection, **Delete** deletes the selected assets.
 - **Floating selection toolbar** shows the count, Select all, ZIP download, batch
   delete and Clear.
 - **Batch delete** is one `POST /Gallery/delete` request (`image_paths`) instead
@@ -56,11 +56,12 @@ is the unmodified 2.7.1 import.
 
 ### Trash, favorites, folder editing and replace
 
-- Preview backdrop clicks close only the preview.
+- Preview backdrop clicks and clicks in the padding around the previewed media
+  close only the preview.
 - Tags are persisted in `localStorage` under `comfy-ui-gallery-asset-tags`.
-  Space toggles trash and advances to the next image (optionally skipping
-  marked images); F toggles favorite. Trashed cards are muted and show a bin;
-  favorites show a star.
+  Backspace toggles trash and advances to the next image (optionally skipping
+  marked images); F toggles favorite; Space opens and closes the preview. Trashed
+  cards are muted and show a bin; favorites show a star.
 - The header filter switches between No filter, Favorites and Trash.
 - The sidebar supports creating folders/subfolders, renaming and deleting empty
   folders through a custom context menu; empty folders remain in the tree.
@@ -151,8 +152,8 @@ is the unmodified 2.7.1 import.
 - In selection mode the selection action toolbar is portalled above the Ant
   preview mask with a very high z-index, so Add/Download/Delete remain usable.
 - A new magnifier card action opens a plain preview. It does not select the
-  asset, does not show the selection overlay, and the global Delete/Backspace
-  handler ignores the key while `previewMode !== 'selection'`.
+  asset, does not show the selection overlay, and the global Delete handler
+  ignores the key while `previewMode !== 'selection'`.
 - The sticky date divider is flush with the top of the gallery scroll area;
   top padding and inter-section margins were removed so cards cannot show or
   receive clicks in the gap above it.
