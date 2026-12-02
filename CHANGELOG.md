@@ -6,6 +6,9 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
 ## Unreleased
 
+- **Selection toolbar:** Favorite and Trash are icon-only and placed first, so
+  the toolbar fits back into one row at normal window widths. The clear-selection
+  close button is pinned to the right edge of the row.
 - **Card marks:** the favorite star moved to the right edge of the first action
   row; the trash mark stays below it on the second row. Main card actions are
   left-aligned and reserve space for both right-aligned marks.

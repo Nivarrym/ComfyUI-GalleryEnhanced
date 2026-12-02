@@ -171,6 +171,24 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
             onClick={(event) => event.stopPropagation()}
         >
             <span className="gallery-selection-count">{count} selected</span>
+            <Tooltip title={`${allFavorite ? 'Remove favorite from' : 'Mark favorite'} selected (${shortcutLabel(settings.multiFavoriteShortcut)})`}>
+                <Button
+                    size="small"
+                    className={`gallery-mark-favorite${allFavorite ? ' is-active' : ''}`}
+                    icon={allFavorite ? <StarFilled /> : <StarOutlined />}
+                    onClick={() => toggleAssetTagForUrls(selectedImages, 'favorite')}
+                    aria-label={allFavorite ? 'Remove favorite from selected assets' : 'Mark selected assets as favorite'}
+                />
+            </Tooltip>
+            <Tooltip title={`${allTrashed ? 'Remove trash mark from' : 'Mark as trash'} selected (${shortcutLabel(settings.multiTrashShortcut)})`}>
+                <Button
+                    size="small"
+                    className={`gallery-mark-trash${allTrashed ? ' is-active' : ''}`}
+                    icon={<DeleteFilled />}
+                    onClick={() => toggleAssetTagForUrls(selectedImages, 'trash')}
+                    aria-label={allTrashed ? 'Remove trash mark from selected assets' : 'Mark selected assets as trash'}
+                />
+            </Tooltip>
             {count < selectableImages.length && (
                 <Tooltip title="Select all visible assets (Ctrl+A)">
                     <Button size="small" icon={<CheckSquareOutlined />} onClick={selectAllVisible}>
@@ -185,26 +203,6 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                     onClick={addSelectedToGraph}
                 >
                     Add to graph
-                </Button>
-            </Tooltip>
-            <Tooltip title={`${allFavorite ? 'Remove favorite from' : 'Mark favorite'} selected (${shortcutLabel(settings.multiFavoriteShortcut)})`}>
-                <Button
-                    size="small"
-                    className={`gallery-mark-favorite${allFavorite ? ' is-active' : ''}`}
-                    icon={allFavorite ? <StarFilled /> : <StarOutlined />}
-                    onClick={() => toggleAssetTagForUrls(selectedImages, 'favorite')}
-                >
-                    Favorite
-                </Button>
-            </Tooltip>
-            <Tooltip title={`${allTrashed ? 'Remove trash mark from' : 'Mark as trash'} selected (${shortcutLabel(settings.multiTrashShortcut)})`}>
-                <Button
-                    size="small"
-                    className={`gallery-mark-trash${allTrashed ? ' is-active' : ''}`}
-                    icon={<DeleteFilled />}
-                    onClick={() => toggleAssetTagForUrls(selectedImages, 'trash')}
-                >
-                    Trash
                 </Button>
             </Tooltip>
             <Tooltip title="Batch rename the selected assets">
@@ -266,7 +264,14 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                 Delete
             </Button>
             <Tooltip title="Clear selection (Esc)">
-                <Button size="small" type="text" icon={<CloseOutlined />} onClick={clearSelection} aria-label="Clear selection" />
+                <Button
+                    className="gallery-selection-clear"
+                    size="small"
+                    type="text"
+                    icon={<CloseOutlined />}
+                    onClick={clearSelection}
+                    aria-label="Clear selection"
+                />
             </Tooltip>
         </div>
     );

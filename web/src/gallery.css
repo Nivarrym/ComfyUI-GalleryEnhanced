@@ -336,7 +336,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 8px 44px 8px 12px;
     border-radius: 12px;
     background: var(--gallery-toolbar-bg);
     border: 1px solid var(--gallery-border-strong);
@@ -345,6 +345,15 @@
     max-width: calc(100% - 32px);
     flex-wrap: wrap;
     justify-content: center;
+}
+
+/* The close button is pinned to the right edge of the toolbar instead of
+   taking a flex slot, so it cannot wrap onto a second row alone. */
+.gallery-selection-toolbar .gallery-selection-clear.ant-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
 }
 
 .gallery-selection-toolbar-overlay {
