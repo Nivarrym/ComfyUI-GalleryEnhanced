@@ -6,6 +6,9 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
 ## Unreleased
 
+- **Card clicks:** the empty part of the hover action strip is now click-through,
+  so clicking near the card actions still selects the card; only the action
+  buttons themselves capture the click.
 - **Sidebar:** the New folder action is now an icon-only button with a tooltip,
   so it no longer overflows narrow sidebars.
 - **Drag & drop move:** drag a card onto a folder in the sidebar tree to move

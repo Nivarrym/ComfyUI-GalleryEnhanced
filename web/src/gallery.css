@@ -222,6 +222,13 @@
 .image-card:focus-within .gallery-card-actions {
     opacity: 1;
     transform: translateY(0);
+}
+
+/* The action strip itself must stay click-through: only the buttons should
+   swallow clicks, otherwise the empty part of the strip is a dead zone that
+   prevents selecting the card underneath. */
+.image-card:hover .gallery-card-actions .ant-btn,
+.image-card:focus-within .gallery-card-actions .ant-btn {
     pointer-events: auto;
 }
 
@@ -697,6 +704,7 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
+    pointer-events: none;
     background: linear-gradient(100deg, var(--gallery-card-bg) 20%, var(--gallery-hover-bg) 40%, var(--gallery-card-bg) 60%);
     background-size: 200% 100%;
     animation: gallery-shimmer 1.4s ease-in-out infinite;
