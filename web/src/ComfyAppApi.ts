@@ -104,7 +104,7 @@ const mockApi = {
         moveImage: async (sourcePath: string, targetPath: string) => {
             console.log(`[MockAPI] moveImage called: ${sourcePath} -> ${targetPath}`);
             // Simulate success
-            return true;
+            return { ok: true } as AssetActionResult;
         },
         deleteImage: async (imagePath: string) => {
             console.log(`[MockAPI] deleteImage called: ${imagePath}`);
@@ -235,28 +235,21 @@ export const ComfyAppApi = {
         app.api.addEventListener("Gallery.clear", cb),
     registerExtension: (ext: any) =>
         app.registerExtension(ext),
-    moveImage: async (sourcePath: string, targetPath: string) => {
-        try { 
-            console.log("moving image");
-            console.log("sourcePath:", sourcePath);
-            console.log("targetPath:", targetPath);
-
+    moveImage: async (sourcePath: string, targetPath: string): Promise<AssetActionResult> => {
+        try {
             const response = await app.api.fetchApi("/Gallery/move", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ source_path: sourcePath, target_path: targetPath })
             });
             if (response.ok) {
-                console.log(`Image moved from ${sourcePath} to ${targetPath}`);
-                return true;
-            } else {
-                const errorText = await response.text();
-                console.error("Failed to move image:", errorText);
-                return false;
+                return { ok: true };
             }
+            let error = '';
+            try { error = await response.text(); } catch { }
+            return { ok: false, error: error || `HTTP ${response.status}` };
         } catch (error) {
-            console.error("Error moving image:", error);
-            return false;
+            return { ok: false, error: String(error) };
         }
     },
     deleteImages: async (imagePaths: string[]): Promise<DeleteResult> => {

@@ -38,8 +38,8 @@ is the unmodified 2.7.1 import.
   auto-scrolls the virtualized grid near the edges.
 - **Ctrl/Cmd+A** selects all visible/filtered assets, **Esc** clears the
   selection, **Delete** deletes the selected assets.
-- **Floating selection toolbar** shows the count, Select all, ZIP download, batch
-  delete and Clear.
+- **Floating selection toolbar** shows the count, Select all, Favorite/Trash mark
+  toggles for the whole selection, ZIP download, batch delete and Clear.
 - **Batch delete** is one `POST /Gallery/delete` request (`image_paths`) instead
   of N sequential requests; per-file failures are reported and successful
   deletions are removed from the grid optimistically. The confirmation dialog is
@@ -62,10 +62,29 @@ is the unmodified 2.7.1 import.
   Backspace toggles trash and advances to the next image (optionally skipping
   marked images); F toggles favorite; Space opens and closes the preview. Trashed
   cards are muted and show a bin; favorites show a star.
+- The selection toolbar has Favorite and Trash toggles for the whole selection.
+  Their keyboard shortcuts are configurable in Settings and default to
+  **Shift+F** and **Shift+Backspace**; both toggle (add when not every selected
+  asset has the mark, remove when all have it).
 - The header filter switches between No filter, Favorites and Trash.
 - The sidebar supports creating folders/subfolders, renaming and deleting empty
   folders through a custom context menu; empty folders remain in the tree.
-- Card Replace updates the selected gallery loader node's widget in place.
+- Ctrl/Cmd+click in the folder tree selects several folders, and the grid shows
+  their files together. Cards remember their source folder (used by move,
+  metadata and drag actions). Two header toggles extend the base selection:
+  **Show files in sibling folders too** adds the current folder's siblings, and
+  **Show files in subfolders too** adds all descendants recursively; both can be
+  active together.
+- Dragging a card onto a folder title moves the file there. If the card belongs
+  to the current multi-selection, the whole selection moves; files that would
+  overwrite an existing name in the target folder are refused and reported.
+  Local trash/favorite tags are migrated to the new asset URLs.
+- Card Replace applies the asset to every selected graph node that loads the
+  matching type: gallery loaders, standard `LoadImage`/`LoadVideo`/`LoadAudio`
+  and compatible third-party file loaders. Widgets are updated in place with an
+  `[output]` annotation; no node is created, titles are kept and the multi-node
+  graph selection is preserved. Selected nodes that load another type are
+  skipped and reported.
 - The header trash button opens a quick-delete confirmation with optional
   From/To date-time bounds; only trash-marked assets inside the range are
   deleted.
@@ -88,17 +107,21 @@ is the unmodified 2.7.1 import.
 
 ### Asset comparison and mask editor
 
-- Compare is enabled only when exactly two visual assets (image or video) are
-  selected. The viewer defaults to a 50/50 wipe overlay.
+- Compare is enabled only when exactly two visual assets of the same type are
+  selected (image/image or video/video). The viewer defaults to a 50/50 wipe
+  overlay.
 - Top controls: horizontal/vertical wipe direction, Overlay switch
-  (overlay vs side-by-side), Fade switch (compact drag bar), Swap A/B, fit mode,
-  anchor and percentage readout.
+  (overlay vs side-by-side), blend mode (Wipe / Fade / A/B switch), Swap A/B,
+  fit mode, anchor and percentage readout.
 - Videos autoplay muted and loop in both overlay and side-by-side modes.
 - The overlay switch is labelled **Overlay** with a tooltip; **Swap A/B**
   exchanges reference and target without extra fit options.
 - Fade is adjusted by dragging anywhere over the image. A fixed 360 px movement
   covers the full range, with no jump based on the click position and no visible
   slider overlay.
+- The A/B blend mode shows one image at a time on top: the **Show A/B** switch
+  (or a click on the stage) flips between them instantly, without opacity
+  dragging or swapping the assets.
 - A is centered as the reference box; B is scaled independently by fit mode
   (`fit`, `fill`, `stretch`, `original`, `match-width`, `match-height`) and
   positioned by a configurable 3×3 anchor (center by default). Works with
@@ -149,6 +172,10 @@ is the unmodified 2.7.1 import.
   (or kept in an existing multi-selection), and paging through the preview calls
   `selectImage` for the newly viewed image. Delete therefore targets what is on
   screen.
+- An open preview is anchored to its asset URL, so newly generated files do not
+  replace what is being reviewed. If the previewed asset is deleted, the preview
+  moves to the next available asset and selects it, keeping the action toolbar
+  and Delete usable.
 - In selection mode the selection action toolbar is portalled above the Ant
   preview mask with a very high z-index, so Add/Download/Delete remain usable.
 - A new magnifier card action opens a plain preview. It does not select the

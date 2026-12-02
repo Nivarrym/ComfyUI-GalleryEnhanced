@@ -8,11 +8,15 @@ import CloseOutlined from '@ant-design/icons/lib/icons/CloseOutlined';
 import PlusSquareOutlined from '@ant-design/icons/lib/icons/PlusSquareOutlined';
 import SwapOutlined from '@ant-design/icons/lib/icons/SwapOutlined';
 import HighlightOutlined from '@ant-design/icons/lib/icons/HighlightOutlined';
+import StarFilled from '@ant-design/icons/lib/icons/StarFilled';
+import StarOutlined from '@ant-design/icons/lib/icons/StarOutlined';
+import DeleteFilled from '@ant-design/icons/lib/icons/DeleteFilled';
 import JSZip from 'jszip';
 import FileSaver from 'file-saver';
 import { BASE_PATH, BASE_Z_INDEX } from './ComfyAppApi';
 import { useGalleryContext } from './GalleryContext';
 import { addGalleryImagesToGraph, galleryImagesFromSelection } from './GalleryGraph';
+import { shortcutLabel } from './hotkeys';
 import { galleryThemeClass } from './theme';
 import GalleryComparison from './GalleryComparison';
 import { openMaskEditor } from './GalleryMask';
@@ -31,6 +35,9 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
         settings,
         effectiveDarkMode,
         setOpen,
+        isAssetTrashed,
+        isAssetFavorite,
+        toggleAssetTagForUrls,
     } = useGalleryContext();
     const { modal, message } = App.useApp();
     const [downloading, setDownloading] = useState(false);
@@ -40,13 +47,18 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
     const selectedAssets = selectedImages
         .map((url) => selectableImages.find((asset) => asset.url === url))
         .filter((asset): asset is NonNullable<typeof asset> => !!asset);
-    const comparisonAssets = selectedAssets.filter(
-        (asset) => asset.type === 'image' || asset.type === 'media',
-    );
-    const canCompare = selectedAssets.length === 2 && comparisonAssets.length === 2;
+    // Only two assets of the same kind can be compared; image/video mix and
+    // audio/3D pairs are not supported by the comparison stage.
+    const comparableType = selectedAssets.length === 2 ? selectedAssets[0].type : undefined;
+    const canCompare = selectedAssets.length === 2
+        && (comparableType === 'image' || comparableType === 'media')
+        && selectedAssets[1].type === comparableType;
+    const comparisonAssets = canCompare ? selectedAssets : [];
     const maskAsset = selectedAssets.length === 1 && selectedAssets[0].type === 'image'
         ? selectedAssets[0]
         : null;
+    const allTrashed = selectedImages.length > 0 && selectedImages.every(isAssetTrashed);
+    const allFavorite = selectedImages.length > 0 && selectedImages.every(isAssetFavorite);
 
     useEffect(() => {
         if (compareOpen && !canCompare) setCompareOpen(false);
@@ -159,6 +171,26 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                     Add to graph
                 </Button>
             </Tooltip>
+            <Tooltip title={`${allFavorite ? 'Remove favorite from' : 'Mark favorite'} selected (${shortcutLabel(settings.multiFavoriteShortcut)})`}>
+                <Button
+                    size="small"
+                    className={`gallery-mark-favorite${allFavorite ? ' is-active' : ''}`}
+                    icon={allFavorite ? <StarFilled /> : <StarOutlined />}
+                    onClick={() => toggleAssetTagForUrls(selectedImages, 'favorite')}
+                >
+                    Favorite
+                </Button>
+            </Tooltip>
+            <Tooltip title={`${allTrashed ? 'Remove trash mark from' : 'Mark as trash'} selected (${shortcutLabel(settings.multiTrashShortcut)})`}>
+                <Button
+                    size="small"
+                    className={`gallery-mark-trash${allTrashed ? ' is-active' : ''}`}
+                    icon={<DeleteFilled />}
+                    onClick={() => toggleAssetTagForUrls(selectedImages, 'trash')}
+                >
+                    Trash
+                </Button>
+            </Tooltip>
             <Tooltip title={maskAsset ? 'Edit mask for the selected image' : 'Select exactly one image to edit its mask'}>
                 <Button
                     size="small"
@@ -169,7 +201,7 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                     Mask
                 </Button>
             </Tooltip>
-            <Tooltip title={canCompare ? 'Compare selected assets' : 'Select exactly two images or videos to compare'}>
+            <Tooltip title={canCompare ? 'Compare selected assets' : 'Select exactly two assets of the same type (images or videos) to compare'}>
                 <Button
                     size="small"
                     icon={<SwapOutlined />}

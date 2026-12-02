@@ -1,7 +1,8 @@
 import Modal from 'antd/es/modal/Modal';
 import { Button, Input, Select, Switch, Typography } from 'antd';
 import type { ReactNode } from 'react';
-import { useGalleryContext, type SettingsState } from './GalleryContext';
+import { useGalleryContext, DEFAULT_SETTINGS, type SettingsState } from './GalleryContext';
+import { shortcutFromEvent, shortcutLabel } from './hotkeys';
 import { useSetState } from 'ahooks';
 import { useEffect, useState } from 'react';
 import { BASE_Z_INDEX } from './ComfyAppApi';
@@ -55,6 +56,60 @@ function SettingToggle({
                 checkedChildren={checkedIcon}
                 unCheckedChildren={uncheckedIcon}
             />
+        </div>
+    );
+}
+
+function SettingShortcut({
+    label,
+    description,
+    value,
+    defaultValue,
+    onChange,
+}: {
+    label: string;
+    description?: string;
+    value: string;
+    defaultValue: string;
+    onChange: (value: string) => void;
+}) {
+    const [recording, setRecording] = useState(false);
+    return (
+        <div className="gallery-setting-toggle">
+            <div className="gallery-setting-text">
+                <span className="gallery-setting-label">{label}</span>
+                {description && <span className="gallery-setting-desc">{description}</span>}
+            </div>
+            <div className="gallery-setting-shortcut">
+                <Input
+                    readOnly
+                    size="small"
+                    value={recording ? 'Press keys…' : shortcutLabel(value)}
+                    onFocus={() => setRecording(true)}
+                    onBlur={() => setRecording(false)}
+                    onKeyDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        event.nativeEvent.stopImmediatePropagation();
+                        if (event.key === 'Escape') {
+                            setRecording(false);
+                            event.currentTarget.blur();
+                            return;
+                        }
+                        const shortcut = shortcutFromEvent(event.nativeEvent);
+                        if (shortcut) {
+                            onChange(shortcut);
+                            setRecording(false);
+                            event.currentTarget.blur();
+                        }
+                    }}
+                    style={{ width: 168 }}
+                    aria-label={`${label} shortcut`}
+                />
+                <Button size="small" type="text" onClick={() => onChange(defaultValue)}>
+                    Reset
+                </Button>
+            </div>
         </div>
     );
 }
@@ -198,9 +253,24 @@ const GallerySettingsModal = () => {
                                 checked={staged.skipTrashWhenAdvancing}
                                 onChange={checked => setStaged({ skipTrashWhenAdvancing: checked })}
                             />
+                            <SettingShortcut
+                                label="Mark selected as trash"
+                                description="Applies the trash mark to every selected asset"
+                                value={staged.multiTrashShortcut}
+                                defaultValue={DEFAULT_SETTINGS.multiTrashShortcut}
+                                onChange={value => setStaged({ multiTrashShortcut: value })}
+                            />
+                            <SettingShortcut
+                                label="Mark selected as favorite"
+                                description="Applies the favorite mark to every selected asset"
+                                value={staged.multiFavoriteShortcut}
+                                defaultValue={DEFAULT_SETTINGS.multiFavoriteShortcut}
+                                onChange={value => setStaged({ multiFavoriteShortcut: value })}
+                            />
                         </div>
                         <Typography.Text type="secondary" className="gallery-settings-hint">
                             Space — open/close preview · Backspace — toggle trash (preview advances) · F — toggle favorite ·
+                            {shortcutLabel(staged.multiTrashShortcut)} — mark selected trash · {shortcutLabel(staged.multiFavoriteShortcut)} — mark selected favorite ·
                             Ctrl/Cmd+click — toggle · Shift+click — range · drag empty space — box select ·
                             Ctrl+A — select all · Delete — delete · Esc — clear
                         </Typography.Text>

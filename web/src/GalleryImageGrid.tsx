@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useCallback, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Image, Spin } from 'antd';
 import { useGalleryContext } from './GalleryContext';
 import { MetadataView } from './MetadataView';
+import type { FileDetails } from './types';
 import { ModelViewer } from './ModelViewer';
 import { assetUrl } from './assetUrls';
 import { useBoxSelection } from './useBoxSelection';
@@ -15,10 +16,11 @@ const GalleryImageGrid = () => {
     const {
         data,
         currentFolder,
+        activeFolders,
         settings,
         loading,
-        imageInfoName,
-        setImageInfoName,
+        imageInfoUrl,
+        setImageInfoUrl,
         previewingVideo,
         setPreviewingVideo,
         previewMode,
@@ -29,6 +31,7 @@ const GalleryImageGrid = () => {
         setShowRawMetadata,
         imagesDetailsList,
         imagesUrlsLists,
+        selectableImages,
         selectedImages,
         setSelectedImages,
         clearSelection,
@@ -40,16 +43,15 @@ const GalleryImageGrid = () => {
     const [previewOpen, setPreviewOpen] = useState(false);
     const [previewCurrent, setPreviewCurrent] = useState<number | undefined>(undefined);
 
-    const handleInfoClick = useCallback((imageName: string) => {
+    const handleInfoClick = useCallback((image: FileDetails) => {
         setPreviewMode('plain');
-        const item = data?.folders?.[currentFolder]?.[imageName];
-        if (item && (item.type === 'media' || item.type === 'audio' || item.type === '3d')) {
-            setPreviewingVideo(item.name);
+        if (image.type === 'media' || image.type === 'audio' || image.type === '3d') {
+            setPreviewingVideo(image.name);
         } else {
             setPreviewingVideo(undefined);
         }
-        setImageInfoName(imageName);
-    }, [setImageInfoName, data, currentFolder, setPreviewMode, setPreviewingVideo]);
+        setImageInfoUrl(image.url);
+    }, [setImageInfoUrl, setPreviewMode, setPreviewingVideo]);
 
     const handleVideoClick = useCallback((imageName: string | undefined) => {
         setPreviewMode('plain');
@@ -69,15 +71,24 @@ const GalleryImageGrid = () => {
         imagesDetailsList.filter(img => img.type === "image" || img.type === "media" || img.type === "audio" || img.type === "3d"),
         [imagesDetailsList]
     );
-    const infoImage = imageInfoName
-        ? data?.folders?.[currentFolder]?.[imageInfoName]
-        : undefined;
+    // The info view is looked up in the folder tree, not in the filtered grid,
+    // so changing the search/filter does not close an open metadata view.
+    const infoImage = useMemo(() => {
+        if (!imageInfoUrl) return undefined;
+        for (const folderKey of activeFolders) {
+            const folder = data?.folders?.[folderKey];
+            if (!folder) continue;
+            const found = Object.values(folder).find((item) => item.url === imageInfoUrl);
+            if (found) return { ...found, folderKey };
+        }
+        return undefined;
+    }, [activeFolders, data, imageInfoUrl]);
 
     const closeInfo = useCallback(() => {
-        setImageInfoName(undefined);
+        setImageInfoUrl(undefined);
         setPreviewingVideo(undefined);
         setPreviewMode(null);
-    }, [setImageInfoName, setPreviewingVideo, setPreviewMode]);
+    }, [setImageInfoUrl, setPreviewingVideo, setPreviewMode]);
 
     const stopPropagation = useCallback((e: React.SyntheticEvent) => {
         e.stopPropagation();
@@ -180,6 +191,54 @@ const GalleryImageGrid = () => {
         }
     }, [setPreviewAssetUrl, setPreviewingVideo, setPreviewMode]);
 
+    // Keep the preview index in range when the list shrinks. Runs before the
+    // anchoring effect so an existing previewed asset always wins.
+    useLayoutEffect(() => {
+        setPreviewCurrent((current) => {
+            if (previewableImages.length === 0) return undefined;
+            if (current === undefined) return current;
+            return current >= previewableImages.length ? 0 : current;
+        });
+    }, [previewableImages.length]);
+
+    // Anchor the open preview to the asset the user is reviewing. A freshly
+    // generated file is inserted at the top of the sorted list, which would
+    // otherwise shift the index and swap the large preview mid-review. The
+    // preview group items and `selectableImages` share one order.
+    useLayoutEffect(() => {
+        if (!previewAssetUrl) return;
+        const index = selectableImages.findIndex((item) => item.url === previewAssetUrl);
+        if (index >= 0) {
+            setPreviewCurrent((current) => (current === index ? current : index));
+            return;
+        }
+        // The previewed asset disappeared (deleted while reviewing, or removed
+        // by the file monitor). The preview already shows the item that took
+        // its place; make that item the active selection so the selection
+        // toolbar and Delete keep targeting what is on screen.
+        if (selectableImages.length === 0) {
+            document.querySelector<HTMLElement>('.ant-image-preview-operations-wrapper .ant-image-preview-close')?.click();
+            return;
+        }
+        const fallbackIndex = Math.min(Math.max(previewCurrent ?? 0, 0), selectableImages.length - 1);
+        const next = selectableImages[fallbackIndex];
+        setPreviewCurrent(fallbackIndex);
+        setPreviewAssetUrl(next.url);
+        setPreviewingVideo(
+            next.type === 'media' || next.type === 'audio' || next.type === '3d'
+                ? next.name
+                : undefined,
+        );
+        selectImage(next.url, {});
+    }, [
+        previewAssetUrl,
+        previewCurrent,
+        selectableImages,
+        selectImage,
+        setPreviewAssetUrl,
+        setPreviewingVideo,
+    ]);
+
     // Backspace marks the current preview image as trash and moves to the next
     // image, optionally skipping images that already carry the trash mark. The
     // image the preview lands on becomes the active selection so follow-up
@@ -218,14 +277,6 @@ const GalleryImageGrid = () => {
         setPreviewAssetUrl,
         setPreviewingVideo,
     ]);
-
-    useEffect(() => {
-        setPreviewCurrent((current) => {
-            if (previewableImages.length === 0) return undefined;
-            if (current === undefined) return current;
-            return current >= previewableImages.length ? 0 : current;
-        });
-    }, [previewableImages.length]);
 
     return (
         <div

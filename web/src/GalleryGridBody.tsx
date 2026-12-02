@@ -11,7 +11,7 @@ const ENDLESS_STEP = 40;
 interface GalleryGridBodyProps {
     imagesDetailsList: FileDetails[];
     currentFolder: string;
-    onInfoClick: (imageName: string) => void;
+    onInfoClick: (image: FileDetails) => void;
     onVideoClick: (imageName: string | undefined) => void;
 }
 
@@ -133,8 +133,8 @@ const GalleryGridBody = ({ imagesDetailsList, currentFolder, onInfoClick, onVide
                                     {section.items.map((image) => (
                                         <ImageCard
                                             image={image}
-                                            key={image.name}
-                                            dragFolder={currentFolder}
+                                            key={image.url}
+                                            dragFolder={image.folderKey ?? currentFolder}
                                             onInfoClick={onInfoClick}
                                             onVideoClick={onVideoClick}
                                             settings={settings}

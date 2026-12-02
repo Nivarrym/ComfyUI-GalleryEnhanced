@@ -13,19 +13,26 @@ metadata, graph loaders and batch management.
 - **Selection & batch actions** — Ctrl/Cmd+click, Shift+range, box selection,
   select all, batch ZIP download and batch delete.
 - **Trash & favorites** — Backspace marks trash, F marks favorite, Space
-  opens/closes the preview; muted cards, card icons, preview auto-advance and
-  **No filter / Favorites / Trash** filter.
+  opens/closes the preview; **Shift+Backspace / Shift+F** (rebindable in
+  Settings) or the selection-toolbar buttons apply marks to the whole selection;
+  muted cards, card icons, preview auto-advance and **No filter / Favorites /
+  Trash** filter.
 - **Quick trash cleanup** — top-bar trash button deletes marked assets with an
   optional From/To date-time range.
 - **Folder editing** — create, rename and delete empty folders from the sidebar
   and its right-click menu.
-- **Comparison mode** — two images/videos with wipe divider, horizontal/vertical
-  direction, Overlay/Fade modes, fit modes, 3×3 anchor and Swap A/B.
+- **Multi-folder view & moving** — Ctrl/Cmd+click folders to browse them
+  together, extend the view with **Show files in sibling folders too** and/or
+  **Show files in subfolders too** (recursive), and drag cards onto a folder in
+  the tree to move the file or the whole selection.
+- **Comparison mode** — two images/videos of the same type with wipe divider,
+  horizontal/vertical direction, Overlay/Fade modes, instant A/B switch, fit
+  modes, 3×3 anchor and Swap A/B.
 - **Mask editor** — open ComfyUI's built-in mask editor directly from a card,
   the selection toolbar, or the `Load Image From Gallery` node.
-- **Graph integration** — Add to Graph, Replace selected node, in-node image
-  preview, an **Open gallery** button on the loader, and
-  `Load Image / Video / Audio From Gallery` nodes.
+- **Graph integration** — Add to Graph, Replace across any selected node that
+  loads the matching asset type, in-node image preview, an **Open gallery**
+  button on the loader, and `Load Image / Video / Audio From Gallery` nodes.
 - **Source workflow** — a card action opens the workflow embedded in the
   asset's metadata in a new workflow tab inside the current ComfyUI session.
 - **Info preview** — clicking outside the metadata view or around the image

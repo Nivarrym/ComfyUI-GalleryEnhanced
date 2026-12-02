@@ -252,6 +252,15 @@
     color: #ff4d4f;
 }
 
+/* Multi-selection toolbar mirrors the card mark states. */
+.gallery-selection-toolbar .ant-btn.gallery-mark-favorite.is-active {
+    color: #faad14;
+}
+
+.gallery-selection-toolbar .ant-btn.gallery-mark-trash.is-active {
+    color: #ff4d4f;
+}
+
 .gallery-card-footer {
     position: absolute;
     left: 0;
@@ -745,6 +754,12 @@
     border-color: var(--gallery-accent);
 }
 
+.gallery-folder-title.gallery-folder-drop-target {
+    background: var(--gallery-selection-bg);
+    border-color: var(--gallery-accent);
+    box-shadow: 0 0 0 2px var(--gallery-selection-bg);
+}
+
 .gallery-perf-table {
     font-variant-numeric: tabular-nums;
 }
@@ -880,6 +895,19 @@
     flex: 0 0 auto;
 }
 
+.gallery-setting-shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+
+.gallery-setting-shortcut .ant-input {
+    text-align: center;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+
 .gallery-settings-split {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -936,8 +964,12 @@
 
 .gallery-sidebar-toolbar {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
-    padding: 0 8px 8px;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 8px;
+    box-sizing: border-box;
 }
 
 .gallery-folder-context-menu {

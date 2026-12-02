@@ -9,6 +9,7 @@ import { ComfyAppApi, OPEN_BUTTON_ID } from './ComfyAppApi';
 import type { FileDetails, FilesTree, AssetTagState } from './types';
 import { hasMetadata } from './types';
 import { assetUrl } from './assetUrls';
+import { matchesShortcut } from './hotkeys';
 import { perfMark, perfMeasure, setPerfEnabled } from './perf';
 
 export type PageMode = 'endless' | 20 | 40 | 60 | 100 | 200;
@@ -34,6 +35,11 @@ export interface SettingsState {
     deduplicateSymlinks: boolean;
     debugPerf: boolean;
     skipTrashWhenAdvancing: boolean;
+    /** Configurable multi-selection mark shortcuts, e.g. "Shift+Backspace". */
+    multiTrashShortcut: string;
+    multiFavoriteShortcut: string;
+    showSiblingFolders: boolean;
+    showChildFolders: boolean;
     thumbSize: number;
     sidebarWidth: number;
     pageMode: PageMode;
@@ -58,6 +64,10 @@ export const DEFAULT_SETTINGS: SettingsState = {
     deduplicateSymlinks: true,
     debugPerf: false,
     skipTrashWhenAdvancing: true,
+    multiTrashShortcut: 'Shift+Backspace',
+    multiFavoriteShortcut: 'Shift+KeyF',
+    showSiblingFolders: false,
+    showChildFolders: false,
     thumbSize: 350,
     sidebarWidth: 320,
     pageMode: 'endless',
@@ -82,9 +92,26 @@ export interface SelectionModifiers {
     shift?: boolean;
 }
 
+export interface MoveAssetsResult {
+    moved: number;
+    skipped: number;
+    failed: number;
+    targetFolder: string;
+    error?: string;
+}
+
 export interface GalleryContextType {
     currentFolder: string;
     setCurrentFolder: Dispatch<SetStateAction<string>>;
+    /** Folders selected in the sidebar; always contains currentFolder. */
+    selectedFolders: string[];
+    setSelectedFolders: Dispatch<SetStateAction<string[]>>;
+    /** Folders whose files are currently aggregated in the grid. */
+    activeFolders: string[];
+    /** Whether the current base selection has sibling folders to include. */
+    hasSiblingFolders: boolean;
+    /** Whether the base selection has subfolders to include recursively. */
+    hasChildFolders: boolean;
     searchFileName: string;
     setSearchFileName: Dispatch<SetStateAction<string>>;
     showSettings: boolean;
@@ -95,8 +122,8 @@ export interface GalleryContextType {
     setShowPerf: Dispatch<SetStateAction<boolean>>;
     sortMethod: 'Newest' | 'Oldest' | 'Name ↑' | 'Name ↓';
     setSortMethod: Dispatch<SetStateAction<'Newest' | 'Oldest' | 'Name ↑' | 'Name ↓'>>;
-    imageInfoName: string | undefined;
-    setImageInfoName: Dispatch<SetStateAction<string | undefined>>;
+    imageInfoUrl: string | undefined;
+    setImageInfoUrl: Dispatch<SetStateAction<string | undefined>>;
     open: boolean;
     setOpen: Dispatch<SetStateAction<boolean>>;
     previewingVideo: string | undefined;
@@ -149,6 +176,8 @@ export interface GalleryContextType {
     clearSelection: () => void;
     removeAssets: (urls: string[]) => void;
     deleteAssets: (urls: string[]) => Promise<DeleteResult>;
+    /** Move the dragged asset (or the whole selection containing it) to a folder. */
+    moveAssetsToFolder: (draggedUrl: string, targetFolder: string) => Promise<MoveAssetsResult>;
     scanInfo: ScanInfo | undefined;
     siderCollapsed: boolean;
     setSiderCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
@@ -169,8 +198,20 @@ function mergeSettings(base: SettingsState, incoming: any): SettingsState {
     return merged;
 }
 
-function monitorKey(settings: SettingsState): string {
-    return JSON.stringify([
+/** URL of a moved file. Folder keys are `<root-name>/<relative>` and the
+ *  static URL drops the root-name segment. */
+function movedAssetUrl(targetFolder: string, filename: string): string {
+    const segments = targetFolder.split('/').filter(Boolean);
+    const relativeFolder = segments.slice(1).join('/');
+    return `/static_gallery/${relativeFolder ? `${relativeFolder}/` : ''}${filename}`;
+}
+
+function parentFolderOf(key: string): string {
+    const slash = key.lastIndexOf('/');
+    return slash >= 0 ? key.slice(0, slash) : '';
+}
+
+function monitorKey(settings: SettingsState): string {    return JSON.stringify([
         settings.relativePath,
         settings.disableLogs,
         settings.usePollingObserver,
@@ -181,6 +222,7 @@ function monitorKey(settings: SettingsState): string {
 
 export function GalleryProvider({ children }: { children: React.ReactNode }) {
     const [currentFolder, setCurrentFolder] = useState("output");
+    const [selectedFolders, setSelectedFolders] = useState<string[]>(["output"]);
     const [searchFileName, setSearchFileName] = useState("");
     const [showSettings, setShowSettings] = useState(false);
     const [showRawMetadata, setShowRawMetadata] = useState(false);
@@ -188,7 +230,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
     const [themePreview, setThemePreview] = useState<boolean | null>(null);
     const [sortMethod, setSortMethod] = useState<'Newest' | 'Oldest' | 'Name ↑' | 'Name ↓'>("Newest");
     const [pageIndex, setPageIndex] = useState(0);
-    const [imageInfoName, setImageInfoName] = useState<string | undefined>(undefined);
+    const [imageInfoUrl, setImageInfoUrl] = useState<string | undefined>(undefined);
     const [open, setOpen] = useState(false);
     const [previewingVideo, setPreviewingVideo] = useState<string | undefined>(undefined);
     const [previewMode, setPreviewModeState] = useState<PreviewMode>(null);
@@ -452,11 +494,61 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         }
     }, [data, currentFolder]);
 
-    // Selection is scoped to a folder.
+    // Keep the multi-folder selection consistent with the current listing.
+    useEffect(() => {
+        if (!data?.folders) return;
+        const keys = Object.keys(data.folders);
+        if (keys.length === 0) return;
+        setSelectedFolders((previous) => {
+            const kept = previous.filter((key) => keys.includes(key));
+            const primary = keys.includes(currentFolder) ? currentFolder : keys.slice().sort()[0];
+            const next = kept.includes(primary) ? kept : [primary, ...kept];
+            if (next.length === previous.length && next.every((key, index) => key === previous[index])) {
+                return previous;
+            }
+            return next;
+        });
+    }, [data, currentFolder]);
+
+    // Files can be shown from several folders at once: the folders picked with
+    // Ctrl/Cmd in the sidebar, all siblings of the current folder, and/or the
+    // current base recursively including every descendant folder.
+    const folderKeys = useMemo(() => Object.keys(data?.folders ?? {}), [data]);
+    const siblingFolderKeys = useMemo(() => {
+        const parent = parentFolderOf(currentFolder);
+        return folderKeys.filter((key) => parentFolderOf(key) === parent).sort();
+    }, [currentFolder, folderKeys]);
+    const baseFolders = mergedSettings.showSiblingFolders && siblingFolderKeys.length > 0
+        ? siblingFolderKeys
+        : selectedFolders;
+    const hasSiblingFolders = siblingFolderKeys.length > 1;
+    const hasChildFolders = useMemo(
+        () => baseFolders.some((base) => folderKeys.some((key) => key.startsWith(`${base}/`))),
+        [baseFolders, folderKeys],
+    );
+    const activeFolders = useMemo<string[]>(() => {
+        if (!mergedSettings.showChildFolders) return baseFolders;
+        const seen = new Set<string>();
+        const expanded: string[] = [];
+        for (const base of baseFolders) {
+            const matches = folderKeys
+                .filter((key) => key === base || key.startsWith(`${base}/`))
+                .sort();
+            for (const key of matches) {
+                if (seen.has(key)) continue;
+                seen.add(key);
+                expanded.push(key);
+            }
+        }
+        return expanded.length > 0 ? expanded : baseFolders;
+    }, [baseFolders, folderKeys, mergedSettings.showChildFolders]);
+    const activeFolderSignature = activeFolders.join('\n');
+
+    // Selection is scoped to the set of visible folders.
     useEffect(() => {
         setSelectedImages([]);
         setSelectionAnchor(undefined);
-    }, [currentFolder]);
+    }, [activeFolderSignature]);
 
     const isAssetTrashed = useCallback((url: string) => !!assetTags?.[url]?.trash, [assetTags]);
     const isAssetFavorite = useCallback((url: string) => !!assetTags?.[url]?.favorite, [assetTags]);
@@ -506,28 +598,39 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
     }, [assetTags, setAssetTags]);
 
     const imagesDetailsList = useMemo(() => {
-        let list: FileDetails[] = Object.values(data?.folders?.[currentFolder] ?? {});
+        const list: FileDetails[] = [];
+        const seen = new Set<string>();
+        for (const folderKey of activeFolders) {
+            const folder = data?.folders?.[folderKey];
+            if (!folder) continue;
+            for (const item of Object.values(folder)) {
+                if (!item || !item.url || seen.has(item.url)) continue;
+                seen.add(item.url);
+                list.push(item.folderKey === folderKey ? item : { ...item, folderKey });
+            }
+        }
+        let filtered = list;
         if (searchFileName && searchFileName.trim() !== "") {
             const searchTerm = searchFileName.toLowerCase();
-            list = list.filter(imageInfo => imageInfo.name.toLowerCase().includes(searchTerm));
+            filtered = filtered.filter(imageInfo => imageInfo.name.toLowerCase().includes(searchTerm));
         }
         if (assetFilter === 'favorite') {
-            list = list.filter(imageInfo => !!assetTags?.[imageInfo.url]?.favorite);
+            filtered = filtered.filter(imageInfo => !!assetTags?.[imageInfo.url]?.favorite);
         } else if (assetFilter === 'trash') {
-            list = list.filter(imageInfo => !!assetTags?.[imageInfo.url]?.trash);
+            filtered = filtered.filter(imageInfo => !!assetTags?.[imageInfo.url]?.trash);
         }
         switch (sortMethod) {
             case 'Name ↑':
-                return list.sort((a, b) => a.name.localeCompare(b.name));
+                return filtered.sort((a, b) => a.name.localeCompare(b.name));
             case 'Name ↓':
-                return list.sort((a, b) => b.name.localeCompare(a.name));
+                return filtered.sort((a, b) => b.name.localeCompare(a.name));
             case 'Newest':
-                return list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                return filtered.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
             case 'Oldest':
             default:
-                return list.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                return filtered.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         }
-    }, [currentFolder, data, sortMethod, searchFileName, assetFilter, assetTags]);
+    }, [activeFolders, data, sortMethod, searchFileName, assetFilter, assetTags]);
 
     const pageMode: PageMode = mergedSettings.pageMode ?? 'endless';
     const pageCount = pageMode === 'endless'
@@ -536,7 +639,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         setPageIndex(0);
-    }, [currentFolder, searchFileName, sortMethod, pageMode, assetFilter]);
+    }, [activeFolderSignature, currentFolder, searchFileName, sortMethod, pageMode, assetFilter]);
 
     useEffect(() => {
         setPageIndex((index) => Math.min(index, pageCount - 1));
@@ -685,6 +788,75 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         return { ...result, deleted };
     }, [removeAssets]);
 
+    const moveAssetsToFolder = useCallback(async (draggedUrl: string, targetFolder: string): Promise<MoveAssetsResult> => {
+        // Dragging a card that is part of the multi-selection moves the whole
+        // selection; dragging any other card moves just that card.
+        const candidates = selectedImages.includes(draggedUrl) ? selectedImages : [draggedUrl];
+        const targetNames = new Set(Object.keys(data?.folders?.[targetFolder] ?? {}));
+        const moves: { asset: FileDetails; source: string }[] = [];
+        let skipped = 0;
+        let failed = 0;
+        let firstError: string | undefined;
+        for (const url of candidates) {
+            const asset = selectableImages.find((item) => item.url === url);
+            if (!asset || !asset.folderKey || asset.folderKey === targetFolder) {
+                skipped += 1;
+                continue;
+            }
+            if (targetNames.has(asset.name)) {
+                failed += 1;
+                firstError = firstError ?? `"${asset.name}" already exists in the target folder`;
+                continue;
+            }
+            moves.push({ asset, source: `${asset.folderKey}/${asset.name}` });
+        }
+        if (moves.length === 0) {
+            return { moved: 0, skipped, failed, targetFolder, error: firstError };
+        }
+
+        const movedAssets: FileDetails[] = [];
+        for (const { asset, source } of moves) {
+            const result = await ComfyAppApi.moveImage(source, targetFolder);
+            if (result.ok) {
+                movedAssets.push(asset);
+            } else {
+                failed += 1;
+                firstError = firstError ?? result.error;
+            }
+        }
+
+        if (movedAssets.length > 0) {
+            // Asset tags are keyed by URL, so carry them over to the new URLs.
+            const urlMap = new Map<string, string>();
+            for (const asset of movedAssets) {
+                urlMap.set(asset.url, movedAssetUrl(targetFolder, asset.name));
+            }
+            setAssetTags((previous) => {
+                const next = { ...(previous ?? {}) };
+                let changed = false;
+                for (const [oldUrl, newUrl] of urlMap) {
+                    const tag = next[oldUrl];
+                    if (!tag) continue;
+                    next[newUrl] = { ...(next[newUrl] ?? {}), ...tag };
+                    delete next[oldUrl];
+                    changed = true;
+                }
+                return changed ? next : (previous ?? {});
+            });
+            setSelectedImages((previous) => previous.filter((url) => !urlMap.has(url)));
+            setSelectionAnchor((anchor) => (anchor && urlMap.has(anchor) ? undefined : anchor));
+            await runAsync();
+        }
+
+        return {
+            moved: movedAssets.length,
+            skipped,
+            failed,
+            targetFolder,
+            error: firstError,
+        };
+    }, [data, runAsync, selectableImages, selectedImages, setAssetTags]);
+
     const saveSettings = useCallback((newSettings: SettingsState) => {
         setThemePreview(null);
         setPerfEnabled(FORCE_PERF || !!newSettings.debugPerf);
@@ -717,6 +889,19 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         // Another dialog (settings, confirmation or the metadata overlay) owns
         // the keyboard while it is open.
         const overlayOwnsKeyboard = () => anotherModalOpen() || !!document.querySelector('.gallery-info-overlay');
+        // Configurable multi-selection marks: apply the tag to every selected
+        // asset. Runs before the single-asset Space/Backspace/F shortcuts so
+        // Shift+Backspace and Shift+F do not fall through to them.
+        const multiTrash = !event.repeat && matchesShortcut(event, mergedSettings.multiTrashShortcut);
+        const multiFavorite = !event.repeat && !multiTrash && matchesShortcut(event, mergedSettings.multiFavoriteShortcut);
+        if ((multiTrash || multiFavorite) && selectedImages.length > 0) {
+            if (overlayOwnsKeyboard()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            toggleAssetTagForUrls(selectedImages, multiTrash ? 'trash' : 'favorite');
+            return;
+        }
         // Space is the preview toggle: open the card under the pointer, or
         // close the preview that is already open.
         if (!event.repeat && event.code === 'Space') {
@@ -809,12 +994,16 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
 
     const value = useMemo(() => ({
         currentFolder, setCurrentFolder,
+        selectedFolders, setSelectedFolders,
+        activeFolders,
+        hasSiblingFolders,
+        hasChildFolders,
         searchFileName, setSearchFileName,
         showSettings, setShowSettings,
         showRawMetadata, setShowRawMetadata,
         showPerf, setShowPerf,
         sortMethod, setSortMethod,
-        imageInfoName, setImageInfoName,
+        imageInfoUrl, setImageInfoUrl,
         open, setOpen,
         previewingVideo, setPreviewingVideo,
         previewMode, setPreviewMode, getPreviewMode,
@@ -852,17 +1041,22 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         clearSelection,
         removeAssets,
         deleteAssets,
+        moveAssetsToFolder,
         scanInfo,
         siderCollapsed,
         setSiderCollapsed,
     }), [
         currentFolder,
+        selectedFolders,
+        activeFolders,
+        hasSiblingFolders,
+        hasChildFolders,
         searchFileName,
         showSettings,
         showRawMetadata,
         showPerf,
         sortMethod,
-        imageInfoName,
+        imageInfoUrl,
         open,
         previewingVideo,
         previewMode,
@@ -906,6 +1100,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         clearSelection,
         removeAssets,
         deleteAssets,
+        moveAssetsToFolder,
         scanInfo,
         siderCollapsed,
     ]);

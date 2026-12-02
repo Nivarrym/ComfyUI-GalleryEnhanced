@@ -20,6 +20,8 @@ export interface FileDetails {
     type: "image" | "media" | "audio" | "3d" | "divider" | "empty-space";
     /** Per-file revision token (mtime_ns-size) used to bust browser caches. */
     version?: string;
+    /** Absolute folder key this asset came from when several folders are shown. */
+    folderKey?: string;
 }
 
 export interface AssetTagState {

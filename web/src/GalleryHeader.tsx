@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Flex, AutoComplete, Button, DatePicker, Modal, Segmented, Select, Tag, Tooltip, Typography } from 'antd';
-import { BugOutlined, CloseSquareFilled, DoubleLeftOutlined, DoubleRightOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, DeleteOutlined } from '@ant-design/icons';
+import { BugOutlined, CloseSquareFilled, DoubleLeftOutlined, DoubleRightOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, DeleteOutlined, FolderOpenOutlined, ApartmentOutlined } from '@ant-design/icons';
 import type { Dayjs } from 'dayjs';
 import { useGalleryContext, type AssetFilter, type PageMode } from './GalleryContext';
 import { useDebounce, useCountDown } from 'ahooks';
@@ -24,6 +24,10 @@ const GalleryHeader = memo(function GalleryHeader() {
         data,
         isAssetTrashed,
         deleteAssets,
+        settings, setSettings,
+        activeFolders,
+        hasSiblingFolders,
+        hasChildFolders,
     } = useGalleryContext();
 
     const allAssets = useMemo(
@@ -155,10 +159,41 @@ const GalleryHeader = memo(function GalleryHeader() {
                         aria-label="Performance report"
                     />
                 </Tooltip>
+                <Tooltip title={hasSiblingFolders || settings.showSiblingFolders
+                    ? 'Show files in sibling folders too'
+                    : 'This folder has no sibling folders'}>
+                    <Button
+                        size={"middle"}
+                        type={settings.showSiblingFolders ? 'primary' : 'default'}
+                        disabled={!hasSiblingFolders && !settings.showSiblingFolders}
+                        icon={<FolderOpenOutlined />}
+                        onClick={() => setSettings({ ...settings, showSiblingFolders: !settings.showSiblingFolders })}
+                        aria-label="Show files in sibling folders too"
+                        aria-pressed={settings.showSiblingFolders}
+                    />
+                </Tooltip>
+                <Tooltip title={hasChildFolders || settings.showChildFolders
+                    ? 'Show files in subfolders too'
+                    : 'This folder has no subfolders'}>
+                    <Button
+                        size={"middle"}
+                        type={settings.showChildFolders ? 'primary' : 'default'}
+                        disabled={!hasChildFolders && !settings.showChildFolders}
+                        icon={<ApartmentOutlined />}
+                        onClick={() => setSettings({ ...settings, showChildFolders: !settings.showChildFolders })}
+                        aria-label="Show files in subfolders too"
+                        aria-pressed={settings.showChildFolders}
+                    />
+                </Tooltip>
             </div>
             {selectedImages.length > 0 && (
                 <Tag color="blue" style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>
                     {selectedImages.length} selected
+                </Tag>
+            )}
+            {activeFolders.length > 1 && (
+                <Tag color="geekblue" style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>
+                    {activeFolders.length} folders
                 </Tag>
             )}
             {showClose && (

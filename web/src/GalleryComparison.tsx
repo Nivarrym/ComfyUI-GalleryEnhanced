@@ -17,6 +17,7 @@ interface GalleryComparisonProps {
 
 type Size = { width: number; height: number };
 type FitMode = 'fit' | 'fill' | 'stretch' | 'original' | 'match-width' | 'match-height';
+type BlendMode = 'wipe' | 'fade' | 'switch';
 type Box = { left: number; top: number; width: number; height: number };
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
@@ -110,7 +111,9 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
     const [assetA, setAssetA] = useState(left);
     const [assetB, setAssetB] = useState(right);
     const [compare, setCompare] = useState(true);
-    const [fade, setFade] = useState(false);
+    const [blendMode, setBlendMode] = useState<BlendMode>('wipe');
+    // A/B switch mode: instantly flip between the two overlaid images.
+    const [showA, setShowA] = useState(true);
     const [axis, setAxis] = useState<'x' | 'y'>('x');
     const [fitMode, setFitMode] = useState<FitMode>('fit');
     const [anchor, setAnchor] = useState({ x: 0.5, y: 0.5 });
@@ -121,6 +124,7 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
     const stageRef = useRef<HTMLDivElement>(null);
     const draggingRef = useRef(false);
     const fadeDragRef = useRef<{ startX: number; startRatio: number } | null>(null);
+    const fade = blendMode === 'fade';
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -142,6 +146,7 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
         setAssetB(right);
         setLeftSize(null);
         setRightSize(null);
+        setShowA(true);
     }, [left.url, right.url]);
 
     useEffect(() => {
@@ -171,6 +176,11 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
 
     const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
         if (!compare) return;
+        if (blendMode === 'switch') {
+            // Instant A/B flip; no dragging is involved in this mode.
+            setShowA((current) => !current);
+            return;
+        }
         event.currentTarget.setPointerCapture?.(event.pointerId);
         if (fade) {
             // Start a relative fade drag; do not jump to the click position.
@@ -182,7 +192,7 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
     };
 
     const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (!compare) return;
+        if (!compare || blendMode === 'switch') return;
         if (fade) {
             const drag = fadeDragRef.current;
             if (!drag) return;
@@ -271,7 +281,7 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
                         <Segmented
                             size="small"
                             value={axis}
-                            disabled={!compare || fade}
+                            disabled={!compare || blendMode !== 'wipe'}
                             onChange={(value) => setAxis(value as 'x' | 'y')}
                             options={[
                                 { value: 'x', icon: <ColumnWidthOutlined />, label: 'Horizontal' },
@@ -320,16 +330,36 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
                             <Switch size="small" checked={compare} onChange={setCompare} />
                         </label>
                     </Tooltip>
-                    <label className="gallery-compare-switch">
-                        <span>Fade</span>
-                        <Switch
+                    <Tooltip title="Blend mode: wipe divider, fade opacity, or an instant A/B switch">
+                        <Segmented
                             size="small"
-                            checked={fade}
+                            value={blendMode}
                             disabled={!compare}
-                            onChange={(checked) => setFade(checked)}
+                            onChange={(value) => setBlendMode(value as BlendMode)}
+                            options={[
+                                { value: 'wipe', label: 'Wipe' },
+                                { value: 'fade', label: 'Fade' },
+                                { value: 'switch', label: 'A/B' },
+                            ]}
                         />
-                    </label>
-                    <span className="gallery-compare-value">{Math.round(ratio * 100)}%</span>
+                    </Tooltip>
+                    {compare && blendMode === 'switch' && (
+                        <Tooltip title="Instantly switch the overlay between A and B; clicking the image does the same">
+                            <label className="gallery-compare-switch">
+                                <span>Show</span>
+                                <Switch
+                                    size="small"
+                                    checked={showA}
+                                    checkedChildren="A"
+                                    unCheckedChildren="B"
+                                    onChange={setShowA}
+                                />
+                            </label>
+                        </Tooltip>
+                    )}
+                    {blendMode !== 'switch' && (
+                        <span className="gallery-compare-value">{Math.round(ratio * 100)}%</span>
+                    )}
                     <Button
                         size="small"
                         type="text"
@@ -344,20 +374,39 @@ const GalleryComparison = ({ left, right, onClose, dark }: GalleryComparisonProp
                 <div
                     ref={stageRef}
                     className={`gallery-compare-stage${fade ? ' is-fade' : ''}`}
-                    style={{ cursor: fade ? 'ew-resize' : axis === 'x' ? 'col-resize' : 'row-resize' }}
+                    style={{
+                        cursor: blendMode === 'switch'
+                            ? 'pointer'
+                            : fade
+                                ? 'ew-resize'
+                                : axis === 'x' ? 'col-resize' : 'row-resize',
+                    }}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}
                     onPointerCancel={handlePointerUp}
                 >
-                    <ComparisonMedia asset={assetB} style={bBox} onSize={setRightSize} positioned />
+                    <ComparisonMedia
+                        asset={assetB}
+                        style={blendMode === 'switch' && showA
+                            ? { ...bBox, visibility: 'hidden' }
+                            : bBox}
+                        onSize={setRightSize}
+                        positioned
+                    />
                     <div
                         className="gallery-compare-overlay"
-                        style={fade ? { opacity: ratio } : { clipPath }}
+                        style={
+                            blendMode === 'switch'
+                                ? { opacity: showA ? 1 : 0 }
+                                : fade
+                                    ? { opacity: ratio }
+                                    : { clipPath }
+                        }
                     >
                         <ComparisonMedia asset={assetA} style={aBox} onSize={setLeftSize} positioned />
                     </div>
-                    {!fade && (
+                    {blendMode === 'wipe' && (
                         <div
                             className={`gallery-compare-divider gallery-compare-divider-${axis}`}
                             style={axis === 'x' ? { left: `${ratio * 100}%` } : { top: `${ratio * 100}%` }}

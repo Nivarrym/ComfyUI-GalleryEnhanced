@@ -57,12 +57,13 @@ export function MetadataView({
                 setMetadata(fetched);
                 setMetaLoading(false);
                 if (!hasMetadata({ metadata: fetched })) return;
+                const folderKey = image.folderKey ?? currentFolder;
                 mutate((oldData) => {
-                    if (!oldData?.folders?.[currentFolder]?.[image.name]) return oldData;
-                    const folder = oldData.folders[currentFolder];
+                    if (!oldData?.folders?.[folderKey]?.[image.name]) return oldData;
+                    const folder = oldData.folders[folderKey];
                     const folders = {
                         ...oldData.folders,
-                        [currentFolder]: {
+                        [folderKey]: {
                             ...folder,
                             [image.name]: { ...folder[image.name], metadata: fetched },
                         },
@@ -76,7 +77,7 @@ export function MetadataView({
                 setMetaLoading(false);
             });
         return () => { alive = false; };
-    }, [image.url, image.name, image.timestamp, image.metadata, currentFolder, mutate]);
+    }, [image.url, image.name, image.timestamp, image.metadata, image.folderKey, currentFolder, mutate]);
 
     const meta = useMemo(() => parseComfyMetadata(metadata), [metadata]);
 

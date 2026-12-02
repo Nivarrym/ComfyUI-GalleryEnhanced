@@ -1,6 +1,6 @@
 import React, { useMemo, useCallback, memo, useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { App, Button, Input, Modal, Tree, Spin } from 'antd';
+import { App, Button, Input, Modal, Tree, Spin, Tooltip } from 'antd';
 import { useGalleryContext } from './GalleryContext';
 import type { FilesTree } from './types';
 import { useDrop, useCountDown } from 'ahooks';
@@ -79,8 +79,10 @@ const foldersToTreeData = (data: FilesTree): TreeDataNode[] => {
 
 // Memoize FolderTitle to avoid unnecessary re-renders
 const FolderTitle = memo(({ nodeData }: { nodeData: any }) => {
-    const folderRef = useRef<HTMLDivElement>(null);
-    const { data, selectedImages, setSelectedImages } = useGalleryContext();
+    const folderRef = useRef<HTMLSpanElement>(null);
+    const { data, selectedImages, moveAssetsToFolder } = useGalleryContext();
+    const { message } = App.useApp();
+    const [dropActive, setDropActive] = useState(false);
 
     // Get all image URLs in this folder
     const folderImages = React.useMemo(() => {
@@ -93,38 +95,26 @@ const FolderTitle = memo(({ nodeData }: { nodeData: any }) => {
     // Check if all images in this folder are selected
     const allSelected = folderImages.length > 0 && folderImages.every(url => selectedImages.includes(url));
 
-    // Handle click: ctrl/cmd toggles all images in folder
-    const handleCardClick = (event: React.MouseEvent) => {
-        if (event.ctrlKey || event.metaKey) {
-            event.stopPropagation();
-            event.preventDefault();
-            setSelectedImages((oldSelectedImages) => {
-                if (allSelected) {
-                    return oldSelectedImages.filter(url => !folderImages.includes(url));
-                } else {
-                    return Array.from(new Set([...oldSelectedImages, ...folderImages]));
-                }
-            });
-        } else {
-            setSelectedImages([]);
-        }
-    };
-
     useDrop(folderRef, {
-        onDom: (content: any) => {
+        onDragEnter: () => setDropActive(true),
+        onDragLeave: () => setDropActive(false),
+        onDrop: () => setDropActive(false),
+        onDom: async (content: any) => {
             try {
-                // Accept drag data from ImageCard (should be JSON string with name, folder, etc)
+                // Accept drag data from ImageCard (JSON with name, folder, url).
                 const dragData = typeof content === 'string' ? JSON.parse(content) : content;
-                if (dragData && dragData.name && dragData.folder) {
-                    if (dragData.folder === nodeData.key) return; // Same folder, do nothing
-                    // Move image using ComfyAppApi
-                    const sourcePath = `${dragData.folder}/${dragData.name}`;
-                    const targetPath = `${nodeData.key}/${dragData.name}`;
-                    ComfyAppApi.moveImage(sourcePath, targetPath).then(success => {
-                        if (!success) {
-                            console.warn('Failed to move image', sourcePath, targetPath);
-                        }
-                    });
+                if (!dragData?.url) return;
+                const result = await moveAssetsToFolder(dragData.url, nodeData.key);
+                if (result.moved > 0) {
+                    message.success(
+                        `Moved ${result.moved} asset${result.moved === 1 ? '' : 's'} to ${nodeData.title}`,
+                    );
+                }
+                if (result.failed > 0) {
+                    message.error(result.error || `Failed to move ${result.failed} asset${result.failed === 1 ? '' : 's'}`);
+                }
+                if (result.moved === 0 && result.failed === 0 && result.skipped > 0) {
+                    message.info('The dragged asset is already in this folder');
                 }
             } catch (err) {
                 console.error('Error parsing drag data:', err, content);
@@ -134,8 +124,7 @@ const FolderTitle = memo(({ nodeData }: { nodeData: any }) => {
     return (
         <span
             ref={folderRef}
-            className={`folder gallery-folder-title${allSelected ? ' gallery-folder-selected' : ''}`}
-            onClick={handleCardClick}
+            className={`folder gallery-folder-title${allSelected ? ' gallery-folder-selected' : ''}${dropActive ? ' gallery-folder-drop-target' : ''}`}
         >
             <span style={{ marginLeft: 0 }}>{nodeData.title}</span>
         </span>
@@ -143,7 +132,22 @@ const FolderTitle = memo(({ nodeData }: { nodeData: any }) => {
 });
 
 const GallerySidebar = memo(function GallerySidebar() {
-    const { data, loading, currentFolder, setCurrentFolder, setOpen, siderCollapsed, settings, clearSelection, runAsync, effectiveDarkMode } = useGalleryContext();
+    const {
+        data,
+        loading,
+        currentFolder,
+        setCurrentFolder,
+        selectedFolders,
+        setSelectedFolders,
+        activeFolders,
+        setSettings,
+        setOpen,
+        siderCollapsed,
+        settings,
+        clearSelection,
+        runAsync,
+        effectiveDarkMode,
+    } = useGalleryContext();
     const { message } = App.useApp();
     // Only recalculate treeData if folder structure actually changes
     const treeData = useMemo(() => {
@@ -256,7 +260,9 @@ const GallerySidebar = memo(function GallerySidebar() {
                 result = await ComfyAppApi.createFolder(parentKey, name);
                 if (result.ok) {
                     await runAsync();
-                    setCurrentFolder(`${parentKey}/${name}`);
+                    const createdKey = `${parentKey}/${name}`;
+                    setCurrentFolder(createdKey);
+                    setSelectedFolders([createdKey]);
                 }
             } else if (folderDialog.mode === 'rename') {
                 const folderKey = folderDialog.folderKey!;
@@ -270,14 +276,23 @@ const GallerySidebar = memo(function GallerySidebar() {
                             ? folder.replace(folderKey, newKey)
                             : folder
                     ));
+                    setSelectedFolders((folders) => folders.map((folder) => (
+                        folder === folderKey || folder.startsWith(`${folderKey}/`)
+                            ? folder.replace(folderKey, newKey)
+                            : folder
+                    )));
                 }
             } else {
                 result = await ComfyAppApi.deleteFolder(folderDialog.folderKey!);
                 if (result.ok) {
                     await runAsync();
+                    const deletedKey = folderDialog.folderKey!;
+                    setSelectedFolders((folders) => folders.filter((folder) => (
+                        folder !== deletedKey && !folder.startsWith(`${deletedKey}/`)
+                    )));
                     setCurrentFolder((folder) => {
-                        if (folder === folderDialog.folderKey || folder.startsWith(`${folderDialog.folderKey}/`)) {
-                            const parent = folderDialog.folderKey!.slice(0, folderDialog.folderKey!.lastIndexOf('/'));
+                        if (folder === deletedKey || folder.startsWith(`${deletedKey}/`)) {
+                            const parent = deletedKey.slice(0, deletedKey.lastIndexOf('/'));
                             return parent || folder;
                         }
                         return folder;
@@ -321,13 +336,31 @@ const GallerySidebar = memo(function GallerySidebar() {
         <FolderTitle nodeData={nodeData} />
     ), []);
 
-    // Memoize onSelect handler for performance
-    const handleTreeSelect = useCallback((keys: React.Key[]) => {
-        if (keys.length > 0) {
-            setCurrentFolder(keys[0] as string);
-            clearSelection();
+    // Memoize onSelect handler for performance. Ctrl/Cmd toggles folders in the
+    // multi-folder view; a plain click selects one folder and leaves sibling
+    // mode.
+    const handleTreeSelect = useCallback((keys: React.Key[], info: any) => {
+        const key = String(info?.node?.key ?? keys[keys.length - 1] ?? '');
+        if (!key) return;
+        if (settings.showSiblingFolders || settings.showChildFolders) {
+            setSettings({ ...settings, showSiblingFolders: false, showChildFolders: false });
         }
-    }, [setCurrentFolder, clearSelection]);
+        const nativeEvent = info?.nativeEvent as MouseEvent | undefined;
+        const multi = !!(nativeEvent?.ctrlKey || nativeEvent?.metaKey);
+        if (multi) {
+            const next = selectedFolders.includes(key)
+                ? (selectedFolders.length === 1 ? selectedFolders : selectedFolders.filter((folder) => folder !== key))
+                : [...selectedFolders, key];
+            setSelectedFolders(next);
+            if (!next.includes(currentFolder)) {
+                setCurrentFolder(next[0]);
+            }
+            return;
+        }
+        setSelectedFolders([key]);
+        setCurrentFolder(key);
+        clearSelection();
+    }, [clearSelection, currentFolder, selectedFolders, setCurrentFolder, setSelectedFolders, setSettings, settings]);
 
     if (siderCollapsed) return (<></>);
 
@@ -348,18 +381,21 @@ const GallerySidebar = memo(function GallerySidebar() {
                 onContextMenu={handleSidebarContextMenu}
             >
                 <div className="gallery-sidebar-toolbar">
-                    <Button
-                        size="small"
-                        icon={<FolderAddOutlined />}
-                        onClick={() => openCreateDialog(currentFolder)}
-                    >
-                        New folder
-                    </Button>
+                    <Tooltip title="New folder">
+                        <Button
+                            size="small"
+                            type="text"
+                            icon={<FolderAddOutlined />}
+                            onClick={() => openCreateDialog(currentFolder)}
+                            aria-label="New folder"
+                        />
+                    </Tooltip>
                 </div>
                 <Tree.DirectoryTree
                     // @ts-ignore
                     // height={"100%"}
-                    // multiple
+                    multiple
+                    selectedKeys={activeFolders}
                     defaultExpandAll={settings.expandAllFolders}
                     showLine
                     showIcon

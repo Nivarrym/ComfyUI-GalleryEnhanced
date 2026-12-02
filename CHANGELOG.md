@@ -6,6 +6,31 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
 ## Unreleased
 
+- **Sidebar:** the New folder action is now an icon-only button with a tooltip,
+  so it no longer overflows narrow sidebars.
+- **Drag & drop move:** drag a card onto a folder in the sidebar tree to move
+  the file there. Dragging a card that is part of a multi-selection moves every
+  selected asset; name collisions are refused, and local tags are re-keyed to the
+  new URLs.
+- **Multi-folder view:** Ctrl/Cmd+click folders in the sidebar to show their
+  files together in the grid. The header toggles **Show files in sibling folders
+  too** and **Show files in subfolders too** extend that selection with the
+  current folder's siblings and/or all of its descendants recursively.
+- **Preview after delete:** deleting the previewed asset while the preview is
+  open moves to the next available asset and makes it the active selection, so
+  the selection toolbar keeps working.
+- **Selection marks:** the selection toolbar now has Favorite and Trash toggles
+  that apply the mark to every selected asset. Configurable shortcuts (default
+  **Shift+F** / **Shift+Backspace**, rebindable in Settings under Navigation)
+  trigger the same toggle.
+- **Comparison:** two assets can be compared only when they are the same type
+  (image/image or video/video). Added a Wipe / Fade / A/B blend selector with an
+  instant A/B switch (and stage click) to flip between the overlaid images.
+- **Replace:** the card action now updates every selected graph node that loads
+  the matching type — gallery loaders, standard `LoadImage`/`LoadVideo`/
+  `LoadAudio` and compatible third-party loaders — instead of requiring exactly
+  one `LoadImageFromGallery` node. Multiple nodes are updated at once; the
+  selection is preserved.
 - **Preview hotkeys:** Space now opens the preview of the card under the pointer
   and closes an open preview. Backspace replaces Space for the trash mark.
 - **Trash targeting:** outside the preview Backspace only marks the asset under
@@ -14,6 +39,9 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
   becomes the active selection.
 - **Preview backdrop:** only the media itself swallows clicks; the filename row,
   padding and other empty space around the image now close the preview.
+- **Preview stability:** an open preview stays on the asset being reviewed when
+  new generations are inserted at the top of the sorted list; the preview index
+  is re-anchored by asset URL instead of list position.
 - Delete remains the shortcut for deleting the selected assets.
 
 ## 2.20.3

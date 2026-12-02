@@ -24,7 +24,7 @@ import { ComfyAppApi } from './ComfyAppApi';
 import { assetUrl } from './assetUrls';
 import { use3DThumbnail } from './GlobalModelRenderer';
 import { GRID_THUMBNAIL_WIDTH, useThumbnail } from './thumbnails';
-import { addGalleryImagesToGraph, replaceSelectedGalleryNode } from './GalleryGraph';
+import { addGalleryImagesToGraph, replaceSelectedGalleryNodes } from './GalleryGraph';
 import { openMaskEditor } from './GalleryMask';
 
 const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -101,7 +101,7 @@ const ImageCard = memo(function ImageCard({
 }: {
     image: FileDetails & { dragFolder?: string };
     dragFolder?: string;
-    onInfoClick: (imageName: string) => void;
+    onInfoClick: (image: FileDetails) => void;
     onVideoClick: (imageName: string | undefined) => void;
     settings: SettingsState;
     selectedSet: Set<string>;
@@ -310,14 +310,15 @@ const ImageCard = memo(function ImageCard({
     };
 
     const handleReplaceInGraph = () => {
-        const result = replaceSelectedGalleryNode(
+        const result = replaceSelectedGalleryNodes(
             { url: image.url, name: image.name, type: image.type as 'image' | 'media' | 'audio' },
             settings.relativePath,
         );
         if (result.ok) {
-            message.success(`Replaced the selected node with ${image.name}`);
+            const skipped = result.skipped > 0 ? ` (${result.skipped} selected node${result.skipped === 1 ? '' : 's'} skipped)` : '';
+            message.success(`Replaced ${result.replaced} node${result.replaced === 1 ? '' : 's'} with ${image.name}${skipped}`);
         } else {
-            message.error(result.error || 'Could not replace the selected node');
+            message.error(result.error || 'Could not replace the selected nodes');
         }
     };
 
@@ -425,6 +426,8 @@ const ImageCard = memo(function ImageCard({
         ? TRANSPARENT_PIXEL
         : (thumbnailSrc ?? (thumbnailState === 'error' ? originalSrc : TRANSPARENT_PIXEL));
     const showThumbPlaceholder = image.type === 'image' && (!thumbEnabled || thumbnailState === 'loading');
+    const folderLabel = image.folderKey ? image.folderKey.split('/').slice(1).join('/') : '';
+    const assetLabel = folderLabel ? `${folderLabel}/${image.name}` : image.name;
 
     return (<>
         <div
@@ -569,14 +572,14 @@ const ImageCard = memo(function ImageCard({
                         </Tooltip>
                     )}
                     {(image.type === 'image' || image.type === 'media' || image.type === 'audio') && (
-                        <Tooltip title="Replace the selected graph node's asset">
+                        <Tooltip title="Replace the asset on the selected graph node(s)">
                             <Button
                                 className="gallery-card-action"
                                 shape="circle"
                                 size="small"
                                 icon={<SwapOutlined />}
                                 onClick={handleReplaceInGraph}
-                                aria-label={`Replace the selected graph node with ${image.name}`}
+                                aria-label={`Replace the selected graph node assets with ${image.name}`}
                             />
                         </Tooltip>
                     )}
@@ -666,6 +669,7 @@ const ImageCard = memo(function ImageCard({
                     strong
                     className="gallery-card-title"
                     ellipsis
+                    title={assetLabel}
                 >
                     {image.name}
                 </Typography.Text>
@@ -677,7 +681,7 @@ const ImageCard = memo(function ImageCard({
                         size={"middle"}
                         onClick={(event) => {
                             event.stopPropagation();
-                            onInfoClick(image.name);
+                            onInfoClick(image);
                         }}
                     />
                 </Tooltip>
