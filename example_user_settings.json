@@ -17,6 +17,12 @@
     "videoThumbFit": null,
     "deduplicateSymlinks": null,
     "debugPerf": null,
+    "skipTrashWhenAdvancing": null,
+    "multiTrashShortcut": null,
+    "multiFavoriteShortcut": null,
+    "showSiblingFolders": null,
+    "showChildFolders": null,
+    "externalEditor": null,
     "thumbSize": null,
     "sidebarWidth": null,
     "pageMode": null

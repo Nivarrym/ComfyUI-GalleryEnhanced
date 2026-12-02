@@ -10,6 +10,7 @@ import type { FileDetails, FilesTree, AssetTagState } from './types';
 import { hasMetadata } from './types';
 import { assetUrl } from './assetUrls';
 import { matchesShortcut } from './hotkeys';
+import { findAssetLocation } from './renameUtils';
 import { perfMark, perfMeasure, setPerfEnabled } from './perf';
 
 export type PageMode = 'endless' | 20 | 40 | 60 | 100 | 200;
@@ -40,6 +41,8 @@ export interface SettingsState {
     multiFavoriteShortcut: string;
     showSiblingFolders: boolean;
     showChildFolders: boolean;
+    /** Executable used by "Send to editor"; empty means the OS default app. */
+    externalEditor: string;
     thumbSize: number;
     sidebarWidth: number;
     pageMode: PageMode;
@@ -68,6 +71,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
     multiFavoriteShortcut: 'Shift+KeyF',
     showSiblingFolders: false,
     showChildFolders: false,
+    externalEditor: '',
     thumbSize: 350,
     sidebarWidth: 320,
     pageMode: 'endless',
@@ -97,6 +101,18 @@ export interface MoveAssetsResult {
     skipped: number;
     failed: number;
     targetFolder: string;
+    error?: string;
+}
+
+export interface RenameAssetItem {
+    url: string;
+    newName: string;
+}
+
+export interface RenameAssetsResult {
+    renamed: number;
+    failed: { url: string; error: string }[];
+    urlMap: Record<string, string>;
     error?: string;
 }
 
@@ -178,6 +194,17 @@ export interface GalleryContextType {
     deleteAssets: (urls: string[]) => Promise<DeleteResult>;
     /** Move the dragged asset (or the whole selection containing it) to a folder. */
     moveAssetsToFolder: (draggedUrl: string, targetFolder: string) => Promise<MoveAssetsResult>;
+    /** Asset whose rename dialog should be open, if any. */
+    renameAssetUrl: string | undefined;
+    setRenameAssetUrl: Dispatch<SetStateAction<string | undefined>>;
+    /** Batch rename dialog visibility. */
+    batchRenameOpen: boolean;
+    setBatchRenameOpen: Dispatch<SetStateAction<boolean>>;
+    /** Asset whose crop/rotate/flip editor should be open, if any. */
+    editAssetUrl: string | undefined;
+    setEditAssetUrl: Dispatch<SetStateAction<string | undefined>>;
+    renameAsset: (url: string, newName: string) => Promise<{ ok: boolean; error?: string; url?: string }>;
+    renameAssets: (items: RenameAssetItem[]) => Promise<RenameAssetsResult>;
     scanInfo: ScanInfo | undefined;
     siderCollapsed: boolean;
     setSiderCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
@@ -231,6 +258,9 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
     const [sortMethod, setSortMethod] = useState<'Newest' | 'Oldest' | 'Name ↑' | 'Name ↓'>("Newest");
     const [pageIndex, setPageIndex] = useState(0);
     const [imageInfoUrl, setImageInfoUrl] = useState<string | undefined>(undefined);
+    const [renameAssetUrl, setRenameAssetUrl] = useState<string | undefined>(undefined);
+    const [batchRenameOpen, setBatchRenameOpen] = useState(false);
+    const [editAssetUrl, setEditAssetUrl] = useState<string | undefined>(undefined);
     const [open, setOpen] = useState(false);
     const [previewingVideo, setPreviewingVideo] = useState<string | undefined>(undefined);
     const [previewMode, setPreviewModeState] = useState<PreviewMode>(null);
@@ -857,6 +887,70 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         };
     }, [data, runAsync, selectableImages, selectedImages, setAssetTags]);
 
+    const renameAssets = useCallback(async (items: RenameAssetItem[]): Promise<RenameAssetsResult> => {
+        const urlMap = new Map<string, string>();
+        const nameMap = new Map<string, string>();
+        const failed: { url: string; error: string }[] = [];
+        let renamed = 0;
+
+        for (const item of items) {
+            const located = findAssetLocation(data?.folders, item.url);
+            if (!located) {
+                failed.push({ url: item.url, error: 'Asset not found' });
+                continue;
+            }
+            if (located.asset.name === item.newName) continue;
+            const result = await ComfyAppApi.renameAsset(`${located.folderKey}/${located.asset.name}`, item.newName);
+            if (!result.ok) {
+                failed.push({ url: item.url, error: result.error || 'Rename failed' });
+                continue;
+            }
+            renamed += 1;
+            urlMap.set(item.url, movedAssetUrl(located.folderKey, item.newName));
+            nameMap.set(located.asset.name, item.newName);
+        }
+
+        if (renamed > 0) {
+            // Keep local tags on the renamed asset.
+            setAssetTags((previous) => {
+                const next = { ...(previous ?? {}) };
+                let changed = false;
+                for (const [oldUrl, newUrl] of urlMap) {
+                    const tag = next[oldUrl];
+                    if (!tag) continue;
+                    next[newUrl] = { ...(next[newUrl] ?? {}), ...tag };
+                    delete next[oldUrl];
+                    changed = true;
+                }
+                return changed ? next : (previous ?? {});
+            });
+            const replaceUrl = (url: string) => urlMap.get(url) ?? url;
+            setSelectedImages((previous) => previous.map(replaceUrl));
+            setSelectionAnchor((anchor) => (anchor ? replaceUrl(anchor) : anchor));
+            setPreviewAssetUrl((url) => (url ? replaceUrl(url) : url));
+            setImageInfoUrl((url) => (url ? replaceUrl(url) : url));
+            setHoveredAssetUrl((url) => (url ? replaceUrl(url) : url));
+            setPreviewingVideo((name) => (name && nameMap.has(name) ? nameMap.get(name)! : name));
+            await runAsync();
+        }
+
+        return {
+            renamed,
+            failed,
+            urlMap: Object.fromEntries(urlMap),
+            error: failed[0]?.error,
+        };
+    }, [data, runAsync, setAssetTags]);
+
+    const renameAsset = useCallback(async (url: string, newName: string) => {
+        const result = await renameAssets([{ url, newName }]);
+        return {
+            ok: result.renamed > 0 || result.failed.length === 0,
+            error: result.error,
+            url: result.urlMap[url],
+        };
+    }, [renameAssets]);
+
     const saveSettings = useCallback((newSettings: SettingsState) => {
         setThemePreview(null);
         setPerfEnabled(FORCE_PERF || !!newSettings.debugPerf);
@@ -889,6 +983,22 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         // Another dialog (settings, confirmation or the metadata overlay) owns
         // the keyboard while it is open.
         const overlayOwnsKeyboard = () => anotherModalOpen() || !!document.querySelector('.gallery-info-overlay');
+        // F2 renames the previewed/hovered asset; Shift+F2 opens batch rename.
+        if (!event.repeat && event.code === 'F2') {
+            if (overlayOwnsKeyboard()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            if (event.shiftKey) {
+                if (selectedImages.length > 0) setBatchRenameOpen(true);
+                return;
+            }
+            const target = previewRootOpen()
+                ? previewAssetUrl
+                : (hoveredAssetUrl ?? (selectedImages.length === 1 ? selectedImages[0] : undefined));
+            if (target) setRenameAssetUrl(target);
+            return;
+        }
         // Configurable multi-selection marks: apply the tag to every selected
         // asset. Runs before the single-asset Space/Backspace/F shortcuts so
         // Shift+Backspace and Shift+F do not fall through to them.
@@ -1042,6 +1152,10 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         removeAssets,
         deleteAssets,
         moveAssetsToFolder,
+        renameAssetUrl, setRenameAssetUrl,
+        batchRenameOpen, setBatchRenameOpen,
+        editAssetUrl, setEditAssetUrl,
+        renameAsset, renameAssets,
         scanInfo,
         siderCollapsed,
         setSiderCollapsed,
@@ -1101,6 +1215,11 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         removeAssets,
         deleteAssets,
         moveAssetsToFolder,
+        renameAssetUrl,
+        batchRenameOpen,
+        editAssetUrl,
+        renameAsset,
+        renameAssets,
         scanInfo,
         siderCollapsed,
     ]);

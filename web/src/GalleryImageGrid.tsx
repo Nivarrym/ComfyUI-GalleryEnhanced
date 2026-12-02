@@ -21,6 +21,7 @@ const GalleryImageGrid = () => {
         loading,
         imageInfoUrl,
         setImageInfoUrl,
+        setRenameAssetUrl,
         previewingVideo,
         setPreviewingVideo,
         previewMode,
@@ -102,7 +103,15 @@ const GalleryImageGrid = () => {
         if (image.type === 'image') {
             return (
                 <div className="gallery-preview-image-shell">
-                    <div className="gallery-preview-filename" title={image.name}>
+                    <div
+                        className="gallery-preview-filename"
+                        title={`${image.name} — double-click to rename`}
+                        onDoubleClick={(event) => {
+                            event.stopPropagation();
+                            event.preventDefault();
+                            setRenameAssetUrl(image.url);
+                        }}
+                    >
                         {image.name}
                     </div>
                     {originalNode}
@@ -163,7 +172,7 @@ const GalleryImageGrid = () => {
             );
         }
         return originalNode;
-    }, [previewableImages, settings.autoPlayVideos, stopPropagation]);
+    }, [previewableImages, settings.autoPlayVideos, stopPropagation, setRenameAssetUrl]);
 
     const imageOnChange = useCallback((current: number) => {
         const image = previewableImages[current];

@@ -11,7 +11,7 @@ metadata, graph loaders and batch management.
 ## Fork highlights
 
 - **Selection & batch actions** — Ctrl/Cmd+click, Shift+range, box selection,
-  select all, batch ZIP download and batch delete.
+  select all and batch delete.
 - **Trash & favorites** — Backspace marks trash, F marks favorite, Space
   opens/closes the preview; **Shift+Backspace / Shift+F** (rebindable in
   Settings) or the selection-toolbar buttons apply marks to the whole selection;
@@ -21,6 +21,13 @@ metadata, graph loaders and batch management.
   optional From/To date-time range.
 - **Folder editing** — create, rename and delete empty folders from the sidebar
   and its right-click menu.
+- **Rename** — double-click a card title or the preview filename (or press F2) to
+  rename an asset; Shift+F2 and the selection toolbar offer batch rename with
+  prefix/suffix, find/replace and a zero-padded `#` counter.
+- **Quick edit** — crop with aspect-ratio presets and editable W/H, rotate ±90°,
+  flip, Apply crop, then Save (Ctrl+S) or Save as (Ctrl+Shift+S); PNG workflow
+  metadata is preserved. **Send to editor** opens assets in the configured
+  external editor from the quick editor, cards and the selection toolbar.
 - **Multi-folder view & moving** — Ctrl/Cmd+click folders to browse them
   together, extend the view with **Show files in sibling folders too** and/or
   **Show files in subfolders too** (recursive), and drag cards onto a folder in

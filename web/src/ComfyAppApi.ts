@@ -25,6 +25,15 @@ export interface AssetActionResult {
     error?: string;
 }
 
+export interface RenameAssetResult extends AssetActionResult {
+    name?: string;
+}
+
+export type EditImageOperation =
+    | { type: 'crop'; x: number; y: number; width: number; height: number }
+    | { type: 'rotate'; value: 90 | 180 | 270 }
+    | { type: 'flip'; axis: 'h' | 'v' };
+
 export interface ServerPerfRecord {
     label: string;
     ms: number;
@@ -105,6 +114,14 @@ const mockApi = {
             console.log(`[MockAPI] moveImage called: ${sourcePath} -> ${targetPath}`);
             // Simulate success
             return { ok: true } as AssetActionResult;
+        },
+        renameAsset: async (imagePath: string, newName: string) => {
+            console.log(`[MockAPI] renameAsset called: ${imagePath} -> ${newName}`);
+            return { ok: true, name: newName } as RenameAssetResult;
+        },
+        editImage: async (imagePath: string, _operations: EditImageOperation[], saveAs?: string) => {
+            console.log(`[MockAPI] editImage called: ${imagePath}${saveAs ? ` -> ${saveAs}` : ''}`);
+            return { ok: true, name: saveAs ?? imagePath.split('/').pop() } as RenameAssetResult;
         },
         deleteImage: async (imagePath: string) => {
             console.log(`[MockAPI] deleteImage called: ${imagePath}`);
@@ -252,6 +269,48 @@ export const ComfyAppApi = {
             return { ok: false, error: String(error) };
         }
     },
+    renameAsset: async (imagePath: string, newName: string): Promise<RenameAssetResult> => {
+        try {
+            const response = await app.api.fetchApi('/Gallery/rename', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image_path: imagePath, new_name: newName }),
+            });
+            let payload: any = undefined;
+            try {
+                payload = await response.json();
+            } catch { }
+            if (response.ok && payload?.ok !== false) {
+                return { ok: true, name: payload?.name ?? newName };
+            }
+            return { ok: false, error: payload?.error || `HTTP ${response.status}` };
+        } catch (error) {
+            return { ok: false, error: String(error) };
+        }
+    },
+    editImage: async (
+        imagePath: string,
+        operations: EditImageOperation[],
+        saveAs?: string,
+    ): Promise<RenameAssetResult> => {
+        try {
+            const response = await app.api.fetchApi('/Gallery/image-edit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image_path: imagePath, operations, save_as: saveAs }),
+            });
+            let payload: any = undefined;
+            try {
+                payload = await response.json();
+            } catch { }
+            if (response.ok && payload?.ok !== false) {
+                return { ok: true, name: payload?.name };
+            }
+            return { ok: false, error: payload?.error || `HTTP ${response.status}` };
+        } catch (error) {
+            return { ok: false, error: String(error) };
+        }
+    },
     deleteImages: async (imagePaths: string[]): Promise<DeleteResult> => {
         if (imagePaths.length === 0) return { deleted: [], failed: [], count: 0 };
         try {
@@ -289,6 +348,8 @@ export const ComfyAppApi = {
         postAssetAction('/Gallery/reveal', imagePath),
     openAsset: (imagePath: string): Promise<AssetActionResult> =>
         postAssetAction('/Gallery/open', imagePath),
+    openAssetInEditor: (imagePath: string): Promise<AssetActionResult> =>
+        postAssetAction('/Gallery/open-in-editor', imagePath),
     createFolder: (parentPath: string, name: string): Promise<AssetActionResult> =>
         postFolderAction('/Gallery/folders/create', { parent_path: parentPath, name }),
     renameFolder: (folderPath: string, newName: string): Promise<AssetActionResult> =>

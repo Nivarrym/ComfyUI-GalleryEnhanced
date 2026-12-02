@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { App, Button, Tooltip } from 'antd';
 import DeleteOutlined from '@ant-design/icons/lib/icons/DeleteOutlined';
-import DownloadOutlined from '@ant-design/icons/lib/icons/DownloadOutlined';
 import CheckSquareOutlined from '@ant-design/icons/lib/icons/CheckSquareOutlined';
 import CloseOutlined from '@ant-design/icons/lib/icons/CloseOutlined';
 import PlusSquareOutlined from '@ant-design/icons/lib/icons/PlusSquareOutlined';
@@ -11,9 +10,11 @@ import HighlightOutlined from '@ant-design/icons/lib/icons/HighlightOutlined';
 import StarFilled from '@ant-design/icons/lib/icons/StarFilled';
 import StarOutlined from '@ant-design/icons/lib/icons/StarOutlined';
 import DeleteFilled from '@ant-design/icons/lib/icons/DeleteFilled';
-import JSZip from 'jszip';
-import FileSaver from 'file-saver';
-import { BASE_PATH, BASE_Z_INDEX } from './ComfyAppApi';
+import FormOutlined from '@ant-design/icons/lib/icons/FormOutlined';
+import EditOutlined from '@ant-design/icons/lib/icons/EditOutlined';
+import ScissorOutlined from '@ant-design/icons/lib/icons/ScissorOutlined';
+import EyeOutlined from '@ant-design/icons/lib/icons/EyeOutlined';
+import { BASE_Z_INDEX, ComfyAppApi } from './ComfyAppApi';
 import { useGalleryContext } from './GalleryContext';
 import { addGalleryImagesToGraph, galleryImagesFromSelection } from './GalleryGraph';
 import { shortcutLabel } from './hotkeys';
@@ -22,7 +23,8 @@ import GalleryComparison from './GalleryComparison';
 import { openMaskEditor } from './GalleryMask';
 
 /**
- * Floating selection actions: batch download, batch delete, select all, clear.
+ * Floating selection actions: marks, rename, quick edit, editor/viewer,
+ * mask, compare, batch delete, select all and clear.
  * The same delete flow is triggered by the Delete keyboard shortcut.
  */
 const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
@@ -38,9 +40,10 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
         isAssetTrashed,
         isAssetFavorite,
         toggleAssetTagForUrls,
+        setBatchRenameOpen,
+        setEditAssetUrl,
     } = useGalleryContext();
     const { modal, message } = App.useApp();
-    const [downloading, setDownloading] = useState(false);
     const [compareOpen, setCompareOpen] = useState(false);
 
     const count = selectedImages.length;
@@ -59,6 +62,9 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
         : null;
     const allTrashed = selectedImages.length > 0 && selectedImages.every(isAssetTrashed);
     const allFavorite = selectedImages.length > 0 && selectedImages.every(isAssetFavorite);
+    const quickEditAsset = selectedAssets.length === 1 && selectedAssets[0].type === 'image'
+        ? selectedAssets[0]
+        : null;
 
     useEffect(() => {
         if (compareOpen && !canCompare) setCompareOpen(false);
@@ -96,34 +102,8 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
         return () => window.removeEventListener('gallery:delete-selected', handler);
     }, [confirmDelete]);
 
-    const downloadSelected = useCallback(async () => {
-        if (selectedImages.length === 0) return;
-        setDownloading(true);
-        try {
-            const zip = new JSZip();
-            await Promise.all(selectedImages.map(async (url) => {
-                try {
-                    const fetchUrl = url.startsWith('http') ? url : `${BASE_PATH}${url}`;
-                    const response = await fetch(fetchUrl);
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    const blob = await response.blob();
-                    const filename = decodeURIComponent(url.split('/').pop() || 'asset');
-                    zip.file(filename, blob);
-                } catch (error) {
-                    console.error('Failed to fetch image:', url, error);
-                }
-            }));
-            const content = await zip.generateAsync({ type: 'blob' });
-            FileSaver.saveAs(content, 'comfy-ui-gallery-assets.zip');
-            message.success(`Downloaded ${selectedImages.length} asset${selectedImages.length === 1 ? '' : 's'}`);
-        } catch (error) {
-            message.error('Failed to download selected assets');
-        } finally {
-            setDownloading(false);
-        }
-    }, [message, selectedImages]);
-
-    const addSelectedToGraph = useCallback(() => {        const images = galleryImagesFromSelection(selectableImages, selectedImages);
+    const addSelectedToGraph = useCallback(() => {
+        const images = galleryImagesFromSelection(selectableImages, selectedImages);
         if (images.length === 0) {
             message.warning('Select at least one image, video or audio asset');
             return;
@@ -145,6 +125,42 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
             message.error(result.error || 'Could not open the mask editor');
         }
     }, [maskAsset, message, setOpen, settings.relativePath]);
+
+    const sendSelectedToEditor = useCallback(async () => {
+        if (selectedImages.length === 0) return;
+        let failed = 0;
+        let firstError: string | undefined;
+        for (const url of selectedImages) {
+            const result = await ComfyAppApi.openAssetInEditor(url);
+            if (!result.ok) {
+                failed += 1;
+                firstError = firstError ?? result.error;
+            }
+        }
+        if (failed > 0) {
+            message.error(firstError || `Could not open ${failed} asset(s) in the editor`);
+        } else {
+            message.success(`Sent ${selectedImages.length} asset${selectedImages.length === 1 ? '' : 's'} to the editor`);
+        }
+    }, [message, selectedImages]);
+
+    const openSelectedExternally = useCallback(async () => {
+        if (selectedImages.length === 0) return;
+        let failed = 0;
+        let firstError: string | undefined;
+        for (const url of selectedImages) {
+            const result = await ComfyAppApi.openAsset(url);
+            if (!result.ok) {
+                failed += 1;
+                firstError = firstError ?? result.error;
+            }
+        }
+        if (failed > 0) {
+            message.error(firstError || `Could not open ${failed} asset(s)`);
+        } else {
+            message.success(`Opened ${selectedImages.length} asset${selectedImages.length === 1 ? '' : 's'} in the default viewer`);
+        }
+    }, [message, selectedImages]);
 
     if (count === 0) return null;
 
@@ -191,6 +207,35 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                     Trash
                 </Button>
             </Tooltip>
+            <Tooltip title="Batch rename the selected assets">
+                <Button
+                    size="small"
+                    icon={<FormOutlined />}
+                    onClick={() => setBatchRenameOpen(true)}
+                >
+                    Rename
+                </Button>
+            </Tooltip>
+            <Tooltip title={quickEditAsset ? 'Quick edit: crop, rotate, flip, save as' : 'Select exactly one image to quick edit'}>
+                <Button
+                    size="small"
+                    icon={<ScissorOutlined />}
+                    disabled={!quickEditAsset}
+                    onClick={() => quickEditAsset && setEditAssetUrl(quickEditAsset.url)}
+                >
+                    Quick edit
+                </Button>
+            </Tooltip>
+            <Tooltip title="Send the selected assets to the external editor">
+                <Button size="small" icon={<EditOutlined />} onClick={sendSelectedToEditor}>
+                    Send to editor
+                </Button>
+            </Tooltip>
+            <Tooltip title="Open the selected assets in the default viewer">
+                <Button size="small" icon={<EyeOutlined />} onClick={openSelectedExternally}>
+                    Open viewer
+                </Button>
+            </Tooltip>
             <Tooltip title={maskAsset ? 'Edit mask for the selected image' : 'Select exactly one image to edit its mask'}>
                 <Button
                     size="small"
@@ -211,14 +256,6 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                     Compare
                 </Button>
             </Tooltip>
-            <Button
-                size="small"
-                icon={<DownloadOutlined />}
-                loading={downloading}
-                onClick={downloadSelected}
-            >
-                Download
-            </Button>
             <Button
                 size="small"
                 danger

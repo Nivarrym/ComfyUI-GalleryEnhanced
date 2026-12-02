@@ -7,6 +7,8 @@ import GalleryHeader from './GalleryHeader';
 import GallerySidebar from './GallerySidebar';
 import GalleryImageGrid from './GalleryImageGrid';
 import GallerySettingsModal from './GallerySettingsModal';
+import { GalleryBatchRenameModal, GalleryRenameModal } from './GalleryRename';
+import { GalleryImageEditor } from './GalleryImageEditor';
 import PerfPanel from './PerfPanel';
 import { BASE_Z_INDEX } from './ComfyAppApi';
 import { galleryThemeClass } from './theme';
@@ -15,7 +17,10 @@ const MIN_SIDEBAR = 200;
 const MAX_SIDEBAR = 640;
 
 const GalleryModal = () => {
-    const { open, setOpen, size, showSettings, siderCollapsed, effectiveDarkMode, settings, setSettings } = useGalleryContext();
+    const {
+        open, setOpen, size, showSettings, siderCollapsed, effectiveDarkMode, settings, setSettings,
+        selectedImages, batchRenameOpen, setBatchRenameOpen,
+    } = useGalleryContext();
     const themeClass = galleryThemeClass(effectiveDarkMode);
     const modalWidth = size?.width && size.width > 320 ? size.width : '96vw';
     const [sidebarWidth, setSidebarWidth] = useState(settings.sidebarWidth || 320);
@@ -153,6 +158,13 @@ const GalleryModal = () => {
                 </Layout>
             </Modal>
             {showSettings && <GallerySettingsModal />}
+            <GalleryRenameModal />
+            <GalleryBatchRenameModal
+                open={batchRenameOpen}
+                urls={selectedImages}
+                onClose={() => setBatchRenameOpen(false)}
+            />
+            <GalleryImageEditor />
             <PerfPanel />
         </>
     );

@@ -357,6 +357,15 @@ const GallerySettingsModal = () => {
                             />
                         </label>
                         <label className="gallery-settings-field full">
+                            <span>External editor executable (empty = Send to editor disabled)</span>
+                            <Input
+                                size="small"
+                                value={staged.externalEditor}
+                                onChange={e => setStaged({ externalEditor: e.target.value })}
+                                placeholder="C:\Program Files\Editor\editor.exe"
+                            />
+                        </label>
+                        <label className="gallery-settings-field full">
                             <span>Scan file extensions</span>
                             <Input
                                 size="small"

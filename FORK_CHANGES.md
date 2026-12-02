@@ -39,7 +39,8 @@ is the unmodified 2.7.1 import.
 - **Ctrl/Cmd+A** selects all visible/filtered assets, **Esc** clears the
   selection, **Delete** deletes the selected assets.
 - **Floating selection toolbar** shows the count, Select all, Favorite/Trash mark
-  toggles for the whole selection, ZIP download, batch delete and Clear.
+  toggles, Rename, Quick edit, Send to editor, Open viewer, Mask, Compare,
+  batch delete and Clear.
 - **Batch delete** is one `POST /Gallery/delete` request (`image_paths`) instead
   of N sequential requests; per-file failures are reported and successful
   deletions are removed from the grid optimistically. The confirmation dialog is
@@ -61,7 +62,9 @@ is the unmodified 2.7.1 import.
 - Tags are persisted in `localStorage` under `comfy-ui-gallery-asset-tags`.
   Backspace toggles trash and advances to the next image (optionally skipping
   marked images); F toggles favorite; Space opens and closes the preview. Trashed
-  cards are muted and show a bin; favorites show a star.
+  cards are muted and show a bin; favorites show a star. The star sits at the
+  right edge of the first action row and the bin below it; the main card actions
+  are left-aligned.
 - The selection toolbar has Favorite and Trash toggles for the whole selection.
   Their keyboard shortcuts are configurable in Settings and default to
   **Shift+F** and **Shift+Backspace**; both toggle (add when not every selected
@@ -79,6 +82,23 @@ is the unmodified 2.7.1 import.
   to the current multi-selection, the whole selection moves; files that would
   overwrite an existing name in the target folder are refused and reported.
   Local trash/favorite tags are migrated to the new asset URLs.
+- Double-clicking a card title or the preview filename opens a rename dialog
+  (extension preserved). The selection toolbar has a batch rename dialog with
+  prefix, suffix, literal find/replace and an incrementing `#` counter: each run
+  of `#` is replaced by the counter left-padded to the run length, starting at a
+  configurable number. `/Gallery/rename` validates the name, refuses collisions
+  and invalidates scan/metadata/thumbnail caches; tags, selection, info and
+  preview state follow the new URL.
+- The card **Quick edit** action (also on the selection toolbar for one image)
+  opens a crop/rotate/flip editor. The crop rectangle is draggable/resizable with
+  aspect-ratio presets (Free, 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, 21:9, 5:4,
+  4:5), editable W/H fields and Apply crop. Rotate/flip and Apply bake the working
+  image immediately and append ordered operations; Save (Ctrl+S) overwrites,
+  Save as (Ctrl+Shift+S) writes a new file. `/Gallery/image-edit` replays the
+  ordered operations with Pillow, preserves PNG workflow/prompt metadata and
+  refuses animated images. **Send to editor** in the editor, cards and selection
+  toolbar uses the `externalEditor` setting (empty disables it) and is separate
+  from **Open in default viewer**. The built-in mask editor is not extended.
 - Card Replace applies the asset to every selected graph node that loads the
   matching type: gallery loaders, standard `LoadImage`/`LoadVideo`/`LoadAudio`
   and compatible third-party file loaders. Widgets are updated in place with an
@@ -177,7 +197,7 @@ is the unmodified 2.7.1 import.
   moves to the next available asset and selects it, keeping the action toolbar
   and Delete usable.
 - In selection mode the selection action toolbar is portalled above the Ant
-  preview mask with a very high z-index, so Add/Download/Delete remain usable.
+  preview mask with a very high z-index, so Add/Delete remain usable.
 - A new magnifier card action opens a plain preview. It does not select the
   asset, does not show the selection overlay, and the global Delete handler
   ignores the key while `previewMode !== 'selection'`.
@@ -285,7 +305,8 @@ package, where it is available as `Nivarrym/Utils → Unload Models`.
 | `GET /Gallery/thumbnail?path=...&w=...` | Cached WebP thumbnail (`X-Gallery-Thumb-Cache`) |
 | `POST /Gallery/delete` | `{image_path}` (legacy) or `{image_paths: [...]}`; returns `{deleted, failed, count}` |
 | `POST /Gallery/reveal` | `{image_path}`; selects the asset in the host file manager |
-| `POST /Gallery/open` | `{image_path}`; opens the asset with the default application |
+| `POST /Gallery/open` | `{image_path}`; opens the asset with the default viewer |
+| `POST /Gallery/open-in-editor` | `{image_path}`; opens the asset with the configured external editor |
 | `GET /Gallery/perf` | Recent server phase timings + aggregate scan/thumbnail stats |
 | `DELETE /Gallery/perf` | Reset those records |
 

@@ -2,7 +2,8 @@ import { App, Button, Image, Popconfirm, Tooltip, Typography } from 'antd';
 import type { FileDetails } from './types';
 import { hasMetadata } from './types';
 import DeleteOutlined from '@ant-design/icons/lib/icons/DeleteOutlined';
-import ExportOutlined from '@ant-design/icons/lib/icons/ExportOutlined';
+import EyeOutlined from '@ant-design/icons/lib/icons/EyeOutlined';
+import EditOutlined from '@ant-design/icons/lib/icons/EditOutlined';
 import FolderOpenOutlined from '@ant-design/icons/lib/icons/FolderOpenOutlined';
 import InfoCircleOutlined from '@ant-design/icons/lib/icons/InfoCircleOutlined';
 import PlayCircleFilled from '@ant-design/icons/lib/icons/PlayCircleFilled';
@@ -10,6 +11,7 @@ import SoundOutlined from '@ant-design/icons/lib/icons/SoundOutlined';
 import PlusSquareOutlined from '@ant-design/icons/lib/icons/PlusSquareOutlined';
 import ZoomInOutlined from '@ant-design/icons/lib/icons/ZoomInOutlined';
 import HighlightOutlined from '@ant-design/icons/lib/icons/HighlightOutlined';
+import ScissorOutlined from '@ant-design/icons/lib/icons/ScissorOutlined';
 import StarFilled from '@ant-design/icons/lib/icons/StarFilled';
 import StarOutlined from '@ant-design/icons/lib/icons/StarOutlined';
 import DeleteFilled from '@ant-design/icons/lib/icons/DeleteFilled';
@@ -24,6 +26,7 @@ import { ComfyAppApi } from './ComfyAppApi';
 import { assetUrl } from './assetUrls';
 import { use3DThumbnail } from './GlobalModelRenderer';
 import { GRID_THUMBNAIL_WIDTH, useThumbnail } from './thumbnails';
+import { useGalleryContext } from './GalleryContext';
 import { addGalleryImagesToGraph, replaceSelectedGalleryNodes } from './GalleryGraph';
 import { openMaskEditor } from './GalleryMask';
 
@@ -118,6 +121,7 @@ const ImageCard = memo(function ImageCard({
     setPreviewAssetUrl: Dispatch<SetStateAction<string | undefined>>;
 }) {
     const { message } = App.useApp();
+    const { setRenameAssetUrl, setEditAssetUrl } = useGalleryContext();
     const dragRef = useRef<HTMLDivElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const suppressPreviewClickRef = useRef(false);
@@ -288,12 +292,21 @@ const ImageCard = memo(function ImageCard({
         }
     };
 
+    const handleSendToEditor = async () => {
+        const result = await ComfyAppApi.openAssetInEditor(image.url);
+        if (result.ok) {
+            message.success('Sent to editor');
+        } else {
+            message.error(result.error || 'Failed to open the asset in the editor');
+        }
+    };
+
     const handleOpenExternal = async () => {
         const result = await ComfyAppApi.openAsset(image.url);
         if (result.ok) {
-            message.success('Opened in the default application');
+            message.success('Opened in the default viewer');
         } else {
-            message.error(result.error || 'Failed to open the asset');
+            message.error(result.error || 'Failed to open the asset in the default viewer');
         }
     };
 
@@ -595,6 +608,18 @@ const ImageCard = memo(function ImageCard({
                             />
                         </Tooltip>
                     )}
+                    {image.type === 'image' && (
+                        <Tooltip title="Quick edit: crop, rotate, flip, save as">
+                            <Button
+                                className="gallery-card-action"
+                                shape="circle"
+                                size="small"
+                                icon={<ScissorOutlined />}
+                                onClick={() => setEditAssetUrl(image.url)}
+                                aria-label={`Quick edit ${image.name}`}
+                            />
+                        </Tooltip>
+                    )}
                     <Tooltip title="Show in file manager">
                         <Button
                             className="gallery-card-action"
@@ -605,14 +630,24 @@ const ImageCard = memo(function ImageCard({
                             aria-label={`Show ${image.name} in file manager`}
                         />
                     </Tooltip>
-                    <Tooltip title="Open in default application">
+                    <Tooltip title="Send to editor">
                         <Button
                             className="gallery-card-action"
                             shape="circle"
                             size="small"
-                            icon={<ExportOutlined />}
+                            icon={<EditOutlined />}
+                            onClick={handleSendToEditor}
+                            aria-label={`Send ${image.name} to the external editor`}
+                        />
+                    </Tooltip>
+                    <Tooltip title="Open in default viewer">
+                        <Button
+                            className="gallery-card-action"
+                            shape="circle"
+                            size="small"
+                            icon={<EyeOutlined />}
                             onClick={handleOpenExternal}
-                            aria-label={`Open ${image.name} in default application`}
+                            aria-label={`Open ${image.name} in the default viewer`}
                         />
                     </Tooltip>
                     <Popconfirm
@@ -637,7 +672,7 @@ const ImageCard = memo(function ImageCard({
             </div>
 
             <div
-                className="gallery-card-marks"
+                className="gallery-card-marks gallery-card-favorite"
                 onClick={(event) => { event.stopPropagation(); event.preventDefault(); }}
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.stopPropagation()}
@@ -652,6 +687,14 @@ const ImageCard = memo(function ImageCard({
                         aria-label={`${favorite ? 'Remove' : 'Add'} ${image.name} ${favorite ? 'from' : 'to'} favorites`}
                     />
                 </Tooltip>
+            </div>
+
+            <div
+                className="gallery-card-marks"
+                onClick={(event) => { event.stopPropagation(); event.preventDefault(); }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+            >
                 <Tooltip title={trash ? 'Remove trash mark (Backspace)' : 'Mark as trash (Backspace)'}>
                     <Button
                         className={`gallery-card-action gallery-mark-trash${trash ? ' is-active' : ''}`}
@@ -669,7 +712,21 @@ const ImageCard = memo(function ImageCard({
                     strong
                     className="gallery-card-title"
                     ellipsis
-                    title={assetLabel}
+                    title={`${assetLabel} — double-click to rename`}
+                    onClick={(event) => {
+                        // Keep the title click from opening the preview; it still
+                        // selects the card, while a double-click renames it.
+                        event.stopPropagation();
+                        selectImage(image.url, {
+                            ctrl: event.ctrlKey || event.metaKey,
+                            shift: event.shiftKey,
+                        });
+                    }}
+                    onDoubleClick={(event) => {
+                        event.stopPropagation();
+                        event.preventDefault();
+                        setRenameAssetUrl(image.url);
+                    }}
                 >
                     {image.name}
                 </Typography.Text>

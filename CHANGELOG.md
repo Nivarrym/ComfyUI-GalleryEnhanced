@@ -6,6 +6,27 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
 ## Unreleased
 
+- **Card marks:** the favorite star moved to the right edge of the first action
+  row; the trash mark stays below it on the second row. Main card actions are
+  left-aligned and reserve space for both right-aligned marks.
+- **Quick edit:** the card action (and the selection toolbar for one image) opens
+  a crop/rotate/flip editor with an aspect-ratio dropdown (Free, 16:9, 9:16,
+  1:1, 4:3, 3:4, 3:2, 2:3, 21:9, 5:4, 4:5), editable W/H fields, Apply crop,
+  rotate ±90° and flip horizontal/vertical. Operations are baked in order and
+  replayed server-side by the new `/Gallery/image-edit` endpoint, which preserves
+  PNG workflow/prompt metadata. Save (Ctrl+S) overwrites, Save as
+  (Ctrl+Shift+S) writes a new file. **Send to editor** (configured external
+  editor) and **Open in default viewer** are separate actions on cards and
+  on the selection toolbar; the External editor setting disables Send to editor
+  when empty. The non-functional Download button was removed from the selection
+  toolbar.
+- **Rename hotkeys:** F2 renames the previewed/hovered/single selected asset and
+  Shift+F2 opens batch rename.
+- **Rename:** double-click the card title or the preview filename to rename an
+  asset in place (extension preserved). Batch rename in the selection toolbar
+  supports prefix/suffix, literal find/replace and an increasing `#` counter
+  (zero-padded per `#` run, configurable start). The new `/Gallery/rename`
+  endpoint validates names, refuses collisions and invalidates caches.
 - **Card clicks:** the empty part of the hover action strip is now click-through,
   so clicking near the card actions still selects the card; only the action
   buttons themselves capture the click.

@@ -505,6 +505,234 @@ async def move_image(request):
         return web.Response(status=500, text=str(e))
 
 
+def _validated_asset_filename(new_name):
+    """Return (clean_name, error) for an asset filename supplied by the UI."""
+    if not isinstance(new_name, str):
+        return None, "A new name is required"
+    new_name = new_name.strip()
+    if not new_name or new_name in (".", ".."):
+        return None, "A new name is required"
+    if len(new_name) > 255:
+        return None, "The new name is too long"
+    if any(char in new_name for char in '<>:"/\\|?*') or any(ord(char) < 32 for char in new_name):
+        return None, "The new name contains forbidden characters"
+    if new_name.endswith("."):
+        return None, "The new name cannot end with a dot"
+    return new_name, None
+
+
+@PromptServer.instance.routes.post("/Gallery/rename")
+async def rename_asset(request):
+    """Rename one asset inside its current folder, invalidating all caches."""
+    try:
+        data = await request.json()
+        image_path = data.get("image_path")
+        new_name, name_error = _validated_asset_filename(data.get("new_name"))
+        if not image_path or name_error:
+            return web.json_response({"ok": False, "error": name_error or "image_path is required"}, status=400)
+
+        static_dir = get_static_root()
+        try:
+            source = gallery_paths.resolve_local_path(static_dir, image_path)
+        except gallery_paths.GalleryPathError as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+        if not os.path.isfile(source.path):
+            return web.json_response({"ok": False, "error": f"Asset not found: {image_path}"}, status=404)
+
+        target = os.path.join(os.path.dirname(source.path), new_name)
+        if not gallery_paths.is_within_root(target, static_dir):
+            return web.json_response({"ok": False, "error": "Access denied: target outside of gallery root"}, status=403)
+
+        same_file = os.path.normcase(os.path.abspath(target)) == os.path.normcase(os.path.abspath(source.path))
+        exact_same = os.path.abspath(target) == os.path.abspath(source.path)
+        if os.path.exists(target) and not same_file:
+            return web.json_response({"ok": False, "error": f"An asset named {new_name} already exists"}, status=409)
+
+        old_name = os.path.basename(source.path)
+        if not exact_same:
+            os.rename(source.path, target)
+
+        scan_service.invalidate()
+        metadata_service.invalidate(source.path)
+        metadata_service.invalidate(target)
+        thumbnail_service.invalidate(source.path)
+        thumbnail_service.invalidate(target)
+        return web.json_response({"ok": True, "name": new_name, "old_name": old_name})
+    except Exception as e:
+        gallery_log(f"Error renaming asset: {e}")
+        import traceback
+        traceback.print_exc()
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@PromptServer.instance.routes.post("/Gallery/image-edit")
+async def edit_image(request):
+    """Crop/rotate/flip an image, optionally saving it under a new name.
+
+    Operations are applied in the order supplied by the editor (crop, rotate and
+    flip entries), and PNG text metadata (workflow/prompt) is preserved.
+    """
+    from PIL import Image, PngImagePlugin
+
+    data = await request.json()
+    image_path = data.get("image_path")
+    save_as = data.get("save_as")
+    if not image_path:
+        return web.json_response({"ok": False, "error": "image_path is required"}, status=400)
+
+    static_dir = get_static_root()
+    try:
+        source = gallery_paths.resolve_local_path(static_dir, image_path)
+    except gallery_paths.GalleryPathError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+    if not os.path.isfile(source.path):
+        return web.json_response({"ok": False, "error": f"Asset not found: {image_path}"}, status=404)
+
+    source_ext = os.path.splitext(source.path)[1].lower()
+    if source_ext not in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+        return web.json_response({"ok": False, "error": "This image format cannot be edited"}, status=400)
+
+    target_dir = os.path.dirname(source.path)
+    if save_as:
+        clean_name, name_error = _validated_asset_filename(save_as)
+        if name_error:
+            return web.json_response({"ok": False, "error": name_error}, status=400)
+        if os.path.splitext(clean_name)[1].lower() != source_ext:
+            return web.json_response({"ok": False, "error": "The file extension must stay the same"}, status=400)
+        target = os.path.join(target_dir, clean_name)
+    else:
+        target = source.path
+
+    if not gallery_paths.is_within_root(target, static_dir):
+        return web.json_response({"ok": False, "error": "Access denied: target outside of gallery root"}, status=403)
+
+    same_file = os.path.normcase(os.path.abspath(target)) == os.path.normcase(os.path.abspath(source.path))
+    if os.path.exists(target) and not same_file:
+        return web.json_response({"ok": False, "error": f"An asset named {os.path.basename(target)} already exists"}, status=409)
+
+    try:
+        with Image.open(source.path) as opened:
+            if getattr(opened, "is_animated", False):
+                return web.json_response({"ok": False, "error": "Editing animated images is not supported"}, status=400)
+            opened.load()
+            image = opened.copy()
+            png_info = None
+            if source_ext == ".png":
+                png_info = PngImagePlugin.PngInfo()
+                for key, value in (opened.info or {}).items():
+                    if isinstance(value, str):
+                        png_info.add_text(key, value)
+            icc_profile = opened.info.get("icc_profile") if opened.info else None
+            exif = opened.info.get("exif") if opened.info else None
+
+        raw_operations = data.get("operations") or []
+        if isinstance(raw_operations, dict):
+            # Legacy single-object form: crop -> rotate -> flip.
+            operation_list = []
+            legacy_crop = raw_operations.get("crop")
+            if legacy_crop:
+                operation_list.append({"type": "crop", **legacy_crop})
+            try:
+                legacy_rotate = int(raw_operations.get("rotate") or 0) % 360
+            except (TypeError, ValueError):
+                return web.json_response({"ok": False, "error": "Invalid rotation"}, status=400)
+            if legacy_rotate:
+                operation_list.append({"type": "rotate", "value": legacy_rotate})
+            if raw_operations.get("flipH"):
+                operation_list.append({"type": "flip", "axis": "h"})
+            if raw_operations.get("flipV"):
+                operation_list.append({"type": "flip", "axis": "v"})
+        elif isinstance(raw_operations, list):
+            operation_list = raw_operations
+        else:
+            return web.json_response({"ok": False, "error": "Invalid edit operations"}, status=400)
+
+        for operation in operation_list:
+            if not isinstance(operation, dict):
+                return web.json_response({"ok": False, "error": "Invalid edit operation"}, status=400)
+            kind = operation.get("type")
+            if kind == "crop":
+                try:
+                    x = int(operation.get("x", 0))
+                    y = int(operation.get("y", 0))
+                    width = int(operation.get("width", 0))
+                    height = int(operation.get("height", 0))
+                except (TypeError, ValueError):
+                    return web.json_response({"ok": False, "error": "Invalid crop rectangle"}, status=400)
+                if width <= 0 or height <= 0:
+                    return web.json_response({"ok": False, "error": "Invalid crop rectangle"}, status=400)
+                left = max(0, min(x, image.width - 1))
+                top = max(0, min(y, image.height - 1))
+                right = max(left + 1, min(x + width, image.width))
+                bottom = max(top + 1, min(y + height, image.height))
+                image = image.crop((left, top, right, bottom))
+            elif kind == "rotate":
+                try:
+                    value = int(operation.get("value", 0)) % 360
+                except (TypeError, ValueError):
+                    return web.json_response({"ok": False, "error": "Invalid rotation"}, status=400)
+                if value == 90:
+                    image = image.transpose(Image.Transpose.ROTATE_270)
+                elif value == 180:
+                    image = image.transpose(Image.Transpose.ROTATE_180)
+                elif value == 270:
+                    image = image.transpose(Image.Transpose.ROTATE_90)
+                elif value != 0:
+                    return web.json_response({"ok": False, "error": "Rotation must be a multiple of 90 degrees"}, status=400)
+            elif kind == "flip":
+                axis = operation.get("axis")
+                if axis == "h":
+                    image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                elif axis == "v":
+                    image = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                else:
+                    return web.json_response({"ok": False, "error": "Flip axis must be h or v"}, status=400)
+            else:
+                return web.json_response({"ok": False, "error": f"Unsupported edit operation: {kind}"}, status=400)
+
+        fd, temp_path = tempfile.mkstemp(suffix=source_ext, dir=target_dir)
+        os.close(fd)
+        try:
+            if source_ext == ".png":
+                image.save(temp_path, format="PNG", pnginfo=png_info, compress_level=4,
+                           icc_profile=icc_profile)
+            elif source_ext in {".jpg", ".jpeg"}:
+                jpeg_options = {"quality": 95}
+                if exif:
+                    jpeg_options["exif"] = exif
+                if icc_profile:
+                    jpeg_options["icc_profile"] = icc_profile
+                image.convert("RGB").save(temp_path, format="JPEG", **jpeg_options)
+            elif source_ext == ".webp":
+                webp_options = {"quality": 95}
+                if exif:
+                    webp_options["exif"] = exif
+                if icc_profile:
+                    webp_options["icc_profile"] = icc_profile
+                image.save(temp_path, format="WEBP", **webp_options)
+            else:
+                image.convert("RGB").save(temp_path, format="BMP")
+            os.replace(temp_path, target)
+        except Exception:
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+            raise
+
+        scan_service.invalidate()
+        metadata_service.invalidate(source.path)
+        metadata_service.invalidate(target)
+        thumbnail_service.invalidate(source.path)
+        thumbnail_service.invalidate(target)
+        return web.json_response({"ok": True, "name": os.path.basename(target)})
+    except Exception as e:
+        gallery_log(f"Error editing image: {e}")
+        import traceback
+        traceback.print_exc()
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
 # ---------------------------------------------------------------------------
 # Folder hierarchy editing
 # ---------------------------------------------------------------------------
@@ -611,6 +839,11 @@ def _open_with_default_app(path):
         subprocess.Popen(["xdg-open", path])
 
 
+def _open_with_editor(path, editor):
+    """Open *path* with the configured external editor executable."""
+    subprocess.Popen([editor, path], close_fds=True)
+
+
 def _resolve_action_asset(raw_path):
     if not raw_path:
         raise gallery_paths.GalleryPathError("image_path is required", 400)
@@ -645,6 +878,27 @@ async def open_asset_external(request):
         return web.json_response({"ok": False, "error": str(e)}, status=e.status)
     except Exception as e:
         gallery_log(f"Error opening asset: {e}")
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@PromptServer.instance.routes.post("/Gallery/open-in-editor")
+async def open_asset_in_editor(request):
+    try:
+        data = await request.json()
+        resolved = _resolve_action_asset(data.get("image_path") if isinstance(data, dict) else None)
+        settings = load_settings()
+        editor = str(settings.get("externalEditor") or "").strip()
+        if not editor:
+            return web.json_response(
+                {"ok": False, "error": "Configure the external editor executable in Gallery settings"},
+                status=400,
+            )
+        await asyncio.to_thread(_open_with_editor, resolved.path, editor)
+        return web.json_response({"ok": True})
+    except gallery_paths.GalleryPathError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+    except Exception as e:
+        gallery_log(f"Error opening asset in editor: {e}")
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 
