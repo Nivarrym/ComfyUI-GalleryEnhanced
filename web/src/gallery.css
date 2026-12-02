@@ -335,8 +335,8 @@
     z-index: 40;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 44px 8px 12px;
+    gap: 6px;
+    padding: 7px 38px 7px 10px;
     border-radius: 12px;
     background: var(--gallery-toolbar-bg);
     border: 1px solid var(--gallery-border-strong);
@@ -345,6 +345,15 @@
     max-width: calc(100% - 32px);
     flex-wrap: wrap;
     justify-content: center;
+}
+
+/* Compact labels so the full action set fits in one row at normal widths. */
+.gallery-selection-toolbar .ant-btn {
+    font-size: 12px;
+}
+
+.gallery-selection-toolbar .gallery-selection-count {
+    font-size: 12px;
 }
 
 /* The close button is pinned to the right edge of the toolbar instead of
