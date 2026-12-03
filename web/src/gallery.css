@@ -93,7 +93,7 @@
 }
 
 .gallery-date-section + .gallery-date-section {
-    margin-top: 0;
+    margin-top: 24px;
 }
 
 .gallery-date-header {
@@ -104,7 +104,7 @@
     align-items: center;
     justify-content: center;
     height: 56px;
-    margin: 0 0 8px;
+    margin: 0 0 24px;
     background: var(--gallery-bg-sunken);
 }
 
@@ -146,7 +146,7 @@
 /* In dark theme a dark drop shadow disappears into the backdrop; use a soft
    light halo instead so the hovered card is obvious. Inner shading is untouched. */
 .gallery-theme.gallery-theme-dark .image-card:hover {
-    box-shadow: 0 10px 34px rgba(255, 255, 255, 0.18);
+    box-shadow: 0 8px 24px rgba(255, 255, 255, 0.09);
 }
 
 /* Hover shading separates the action strip and the footer from tall media. */

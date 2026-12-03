@@ -13,8 +13,9 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 - **Cards:** light-theme cards use a slightly darker surface; hovering adds
   deeper, taller top/bottom shading, action buttons get a near-opaque backdrop
   with a hairline border for contrast, and the Metadata button stays square
-  regardless of title length. In dark theme the hovered card uses a light outer
-  halo instead of a dark drop shadow.
+  regardless of title length. In dark theme the hovered card uses a soft,
+  half-strength light halo with a tighter radius, and date sections have more
+  vertical breathing room so the halo is not clipped by dividers.
 
 ## 2.21.0
 
