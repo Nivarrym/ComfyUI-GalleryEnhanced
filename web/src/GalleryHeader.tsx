@@ -145,29 +145,6 @@ const GalleryHeader = memo(function GalleryHeader() {
                 >
                     {siderCollapsed ? <DoubleRightOutlined /> : <DoubleLeftOutlined />}
                 </Button>
-                <Button
-                    size={"middle"}
-                    onClick={() => setShowSettings(true)}
-                >
-                    Settings
-                </Button>
-                <Tooltip title="Performance report">
-                    <Button
-                        size={"middle"}
-                        icon={<BugOutlined />}
-                        onClick={() => setShowPerf(true)}
-                        aria-label="Performance report"
-                    />
-                </Tooltip>
-                <Tooltip title={settings.darkMode ? 'Switch to light theme' : 'Switch to dark theme'}>
-                    <Button
-                        size={"middle"}
-                        type="text"
-                        icon={settings.darkMode ? <SunOutlined /> : <MoonOutlined />}
-                        onClick={() => setSettings({ ...settings, darkMode: !settings.darkMode })}
-                        aria-label={settings.darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
-                    />
-                </Tooltip>
                 <Tooltip title={hasSiblingFolders || settings.showSiblingFolders
                     ? 'Show files in sibling folders too'
                     : 'This folder has no sibling folders'}>
@@ -194,6 +171,12 @@ const GalleryHeader = memo(function GalleryHeader() {
                         aria-pressed={settings.showChildFolders}
                     />
                 </Tooltip>
+                <Button
+                    size={"middle"}
+                    onClick={() => setShowSettings(true)}
+                >
+                    Settings
+                </Button>
             </div>
             {selectedImages.length > 0 && (
                 <Tag color="blue" style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>
@@ -264,6 +247,17 @@ const GalleryHeader = memo(function GalleryHeader() {
                     </Button>
                 </div>
             )}
+            <Tooltip title={trashedAssets.length > 0 ? `Quick delete ${trashedAssets.length} trashed asset${trashedAssets.length === 1 ? '' : 's'}` : 'No assets marked as trash'}>
+                <Button
+                    danger
+                    type="text"
+                    size="small"
+                    icon={<DeleteOutlined />}
+                    disabled={trashedAssets.length === 0}
+                    onClick={openQuickDelete}
+                    aria-label="Quick delete marked as trash"
+                />
+            </Tooltip>
             <AutoComplete
                 options={
                     autoCompleteOptions && autoCompleteOptions.length > 0
@@ -282,7 +276,6 @@ const GalleryHeader = memo(function GalleryHeader() {
                     clearIcon: <CloseSquareFilled />
                 }}
             />
-            <GallerySizeControl />
             <Select<AssetFilter>
                 className="gallery-asset-filter"
                 size="small"
@@ -296,17 +289,7 @@ const GalleryHeader = memo(function GalleryHeader() {
                 ]}
                 aria-label="Filter assets"
             />
-            <Tooltip title={trashedAssets.length > 0 ? `Quick delete ${trashedAssets.length} trashed asset${trashedAssets.length === 1 ? '' : 's'}` : 'No assets marked as trash'}>
-                <Button
-                    danger
-                    type="text"
-                    size="small"
-                    icon={<DeleteOutlined />}
-                    disabled={trashedAssets.length === 0}
-                    onClick={openQuickDelete}
-                    aria-label="Quick delete marked as trash"
-                />
-            </Tooltip>
+            <GallerySizeControl />
             <Select<PageMode>
                 className="gallery-page-mode"
                 size="small"
@@ -398,6 +381,23 @@ const GalleryHeader = memo(function GalleryHeader() {
                     }
                 }}
             />
+            <Tooltip title="Performance report">
+                <Button
+                    size={"middle"}
+                    icon={<BugOutlined />}
+                    onClick={() => setShowPerf(true)}
+                    aria-label="Performance report"
+                />
+            </Tooltip>
+            <Tooltip title={settings.darkMode ? 'Switch to light theme' : 'Switch to dark theme'}>
+                <Button
+                    size={"middle"}
+                    type="text"
+                    icon={settings.darkMode ? <SunOutlined /> : <MoonOutlined />}
+                    onClick={() => setSettings({ ...settings, darkMode: !settings.darkMode })}
+                    aria-label={settings.darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+                />
+            </Tooltip>
         </Flex>
             <Modal
                 zIndex={BASE_Z_INDEX + 2}

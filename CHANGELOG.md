@@ -8,6 +8,10 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
 - **Sorting:** Oldest/Newest were replaced by a single **Date** segment that
   toggles direction like **Name**.
+- **Header order:** the filter dropdown now precedes the thumbnail-size slider,
+  the quick-delete-trashed button sits left of the search field, the
+  sibling/subfolder toggles sit left of Settings, and the performance report and
+  theme switch moved to the right of the sort control.
 - **Gallery frame:** a thin, low-contrast border around the gallery dialog keeps
   it separated from ComfyUI in dark theme.
 - **Cards:** light-theme cards use a slightly darker surface; hovering adds
