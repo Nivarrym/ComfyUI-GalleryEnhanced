@@ -126,7 +126,7 @@ const GalleryHeader = memo(function GalleryHeader() {
             <Flex
             justify={"space-between"}
             align={"center"}
-            gap={16}
+            gap={10}
             style={{ width: '100%' }}
         >
             <div
@@ -306,24 +306,23 @@ const GalleryHeader = memo(function GalleryHeader() {
                 ]}
                 aria-label="Pagination mode"
             />
-            <Button
-                size="small"
-                icon={<LeftOutlined />}
-                disabled={pageMode === 'endless' || pageIndex <= 0}
-                onClick={() => setPageIndex((index) => Math.max(0, index - 1))}
-                aria-label="Previous page"
-            />
-            <Button
-                size="small"
-                icon={<RightOutlined />}
-                disabled={pageMode === 'endless' || pageIndex >= pageCount - 1}
-                onClick={() => setPageIndex((index) => Math.min(pageCount - 1, index + 1))}
-                aria-label="Next page"
-            />
+            <div className="gallery-page-buttons">
+                <Button
+                    size="small"
+                    icon={<LeftOutlined />}
+                    disabled={pageMode === 'endless' || pageIndex <= 0}
+                    onClick={() => setPageIndex((index) => Math.max(0, index - 1))}
+                    aria-label="Previous page"
+                />
+                <Button
+                    size="small"
+                    icon={<RightOutlined />}
+                    disabled={pageMode === 'endless' || pageIndex >= pageCount - 1}
+                    onClick={() => setPageIndex((index) => Math.min(pageCount - 1, index + 1))}
+                    aria-label="Next page"
+                />
+            </div>
             <Segmented<string>
-                style={{
-                    marginRight: 8
-                }}
                 options={[
                     {
                         value: 'Date',

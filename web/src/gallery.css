@@ -914,8 +914,14 @@
     padding: 0;
 }
 
+.gallery-page-buttons {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
 .gallery-modal-root .ant-modal-header {
-    margin-bottom: 0;
+    margin-bottom: 10px;
     /* Reserve room for antd's close button so the sort control never sits under it. */
     padding-right: 44px;
 }

@@ -11,7 +11,9 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 - **Header order:** the filter dropdown now precedes the thumbnail-size slider,
   the quick-delete-trashed button sits left of the search field, the
   sibling/subfolder toggles sit left of Settings, and the performance report and
-  theme switch moved to the right of the sort control.
+  theme switch moved to the right of the sort control. Right-side controls use a
+  uniform 10px gap (5px between the paired page buttons), and the header has a
+  small gap above the card grid.
 - **Gallery frame:** a thin, low-contrast border around the gallery dialog keeps
   it separated from ComfyUI in dark theme.
 - **Cards:** light-theme cards use a slightly darker surface; hovering adds
