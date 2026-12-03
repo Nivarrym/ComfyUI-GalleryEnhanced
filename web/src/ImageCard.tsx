@@ -27,6 +27,7 @@ import { assetUrl } from './assetUrls';
 import { use3DThumbnail } from './GlobalModelRenderer';
 import { GRID_THUMBNAIL_WIDTH, useThumbnail } from './thumbnails';
 import { useGalleryContext } from './GalleryContext';
+import { shortcutLabel } from './hotkeys';
 import { addGalleryImagesToGraph, replaceSelectedGalleryNodes } from './GalleryGraph';
 import { openMaskEditor } from './GalleryMask';
 
@@ -677,7 +678,7 @@ const ImageCard = memo(function ImageCard({
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.stopPropagation()}
             >
-                <Tooltip title={favorite ? 'Remove from favorites (F)' : 'Add to favorites (F)'}>
+                <Tooltip title={favorite ? `Remove from favorites (${shortcutLabel(settings.favoriteShortcut)})` : `Add to favorites (${shortcutLabel(settings.favoriteShortcut)})`}>
                     <Button
                         className={`gallery-card-action gallery-mark-favorite${favorite ? ' is-active' : ''}`}
                         shape="circle"
@@ -695,7 +696,7 @@ const ImageCard = memo(function ImageCard({
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.stopPropagation()}
             >
-                <Tooltip title={trash ? 'Remove trash mark (Backspace)' : 'Mark as trash (Backspace)'}>
+                <Tooltip title={trash ? `Remove trash mark (${shortcutLabel(settings.trashShortcut)})` : `Mark as trash (${shortcutLabel(settings.trashShortcut)})`}>
                     <Button
                         className={`gallery-card-action gallery-mark-trash${trash ? ' is-active' : ''}`}
                         shape="circle"

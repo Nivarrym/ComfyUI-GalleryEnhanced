@@ -24,10 +24,17 @@ metadata, graph loaders and batch management.
 - **Rename** — double-click a card title or the preview filename (or press F2) to
   rename an asset; Shift+F2 and the selection toolbar offer batch rename with
   prefix/suffix, find/replace and a zero-padded `#` counter.
-- **Quick edit** — crop with aspect-ratio presets and editable W/H, rotate ±90°,
-  flip, Apply crop, then Save (Ctrl+S) or Save as (Ctrl+Shift+S); PNG workflow
-  metadata is preserved. **Send to editor** opens assets in the configured
-  external editor from the quick editor, cards and the selection toolbar.
+- **Configurable shortcuts** — every gallery action (preview, rename, marks,
+  select all, delete, clear, Quick edit save) is rebindable in Gallery Settings →
+  Shortcuts and in ComfyUI Settings → GalleryEnhanced → Shortcuts.
+- **Settings mirror** — paths (viewer/editor), system-default switches and
+  shortcuts can be edited from either the pack dialog or ComfyUI's own Settings;
+  the two stay in sync through `user_settings.json`.
+- **Quick edit** — opt-in Crop and Resize tools with aspect/resolution presets,
+  editable W/H, swap, Lanczos/Bicubic/etc resampling, rotate ±90°, flip, Apply,
+  then Save or Save as; PNG workflow metadata is preserved. **Send to editor** and
+  **Open in default viewer** are configured separately under Settings → Paths and
+  available on cards and the selection toolbar.
 - **Multi-folder view & moving** — Ctrl/Cmd+click folders to browse them
   together, extend the view with **Show files in sibling folders too** and/or
   **Show files in subfolders too** (recursive), and drag cards onto a folder in

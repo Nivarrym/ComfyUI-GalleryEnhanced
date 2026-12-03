@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import Gallery from './Gallery.tsx'
 import { DEFAULT_SETTINGS } from './GalleryContext.tsx';
 import { ComfyAppApi, OPEN_BUTTON_ID } from './ComfyAppApi.ts';
+import { buildComfyGallerySettings } from './comfySettings.ts';
 import { installPerfConsoleApi, perfMark, perfMeasure, setPerfEnabled } from './perf';
 import galleryCss from './gallery.css?inline';
 
@@ -201,6 +202,13 @@ function attachGalleryImagePreview(node: any) {
 
 ComfyAppApi.registerExtension({
     name: "Gallery",
+    settings: buildComfyGallerySettings((patch) => {
+        void ComfyAppApi.patchSettings(patch)
+            .then(() => {
+                window.dispatchEvent(new CustomEvent('gallery:setting-sync', { detail: patch }));
+            })
+            .catch((error) => console.error('Gallery: failed to patch settings', error));
+    }),
     async init() {
         (async () => {
             const initStart = perfMark('extension.init');
@@ -266,14 +274,7 @@ ComfyAppApi.registerExtension({
             if (node.comfyClass === "GalleryNode") {
                 node.addWidget("button", "Open Gallery", null, () => {
                     try {
-                        let settings = DEFAULT_SETTINGS;
-                        try {
-                            const raw = localStorage.getItem('comfy-ui-gallery-settings');
-                            if (raw) settings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-                        } catch { }
-                        if (settings.galleryShortcut) {
-                            document.getElementById(OPEN_BUTTON_ID)?.click();
-                        }
+                        document.getElementById(OPEN_BUTTON_ID)?.click();
                     } catch (error) {
 
                     }

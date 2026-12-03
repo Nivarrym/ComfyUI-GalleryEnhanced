@@ -90,15 +90,19 @@ is the unmodified 2.7.1 import.
   and invalidates scan/metadata/thumbnail caches; tags, selection, info and
   preview state follow the new URL.
 - The card **Quick edit** action (also on the selection toolbar for one image)
-  opens a crop/rotate/flip editor. The crop rectangle is draggable/resizable with
-  aspect-ratio presets (Free, 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, 21:9, 5:4,
-  4:5), editable W/H fields and Apply crop. Rotate/flip and Apply bake the working
-  image immediately and append ordered operations; Save (Ctrl+S) overwrites,
-  Save as (Ctrl+Shift+S) writes a new file. `/Gallery/image-edit` replays the
-  ordered operations with Pillow, preserves PNG workflow/prompt metadata and
-  refuses animated images. **Send to editor** in the editor, cards and selection
-  toolbar uses the `externalEditor` setting (empty disables it) and is separate
-  from **Open in default viewer**. The built-in mask editor is not extended.
+  opens a crop/rotate/flip/resize editor. Crop and Resize are opt-in, mutually
+  exclusive tools (neither is active by default) that share editable W/H fields
+  and a swap button. Crop has aspect-ratio presets and a draggable/resizable
+  rectangle; Resize has resolution presets, resampling modes (Lanczos, Bicubic,
+  Bilinear, Hamming, Box, Nearest) and eight interactive corner/edge handles.
+  Rotate/flip and Apply bake the active tool into the working image immediately
+  and append ordered operations; Save (Ctrl+S) overwrites, Save as
+  (Ctrl+Shift+S) writes a new file. `/Gallery/image-edit` replays ordered
+  crop/resize/rotate/flip operations with Pillow, preserves PNG workflow/prompt
+  metadata and refuses animated images. **Send to editor** uses the
+  `externalEditor` setting, **Open in default viewer** uses `viewerPath`, and
+  each has an independent "use system default" switch in Settings →
+  GalleryEnhanced. The built-in mask editor is not extended.
 - Card Replace applies the asset to every selected graph node that loads the
   matching type: gallery loaders, standard `LoadImage`/`LoadVideo`/`LoadAudio`
   and compatible third-party file loaders. Widgets are updated in place with an
@@ -324,6 +328,19 @@ real static root (realpath containment, no `..`, no absolute escapes).
 - `debugPerf` (default `false`) — verbose client/server performance logging.
 - `autoPlayVideos` now means “play videos on hover” (the grid never autoplays
   every visible video at once).
+- `viewerPath` / `externalEditor`, `useSystemViewer` / `useSystemEditor` —
+  independent viewer and editor executables, each optionally using the OS
+  association. The pack dialog provides native **Browse** buttons through
+  `POST /Gallery/browse-executable`.
+- All gallery shortcuts (`openGalleryShortcut`, `renameShortcut`,
+  `batchRenameShortcut`, `trashShortcut`, `favoriteShortcut`, `previewShortcut`,
+  `selectAllShortcut`, `deleteShortcut`, `clearSelectionShortcut`,
+  `multiTrashShortcut`, `multiFavoriteShortcut`, `saveShortcut`,
+  `saveAsShortcut`) are stored in `user_settings.json`.
+- The paths, system-default switches and shortcuts are also registered with
+  ComfyUI's Settings dialog under **GalleryEnhanced → Paths / Shortcuts**.
+  ComfyUI changes patch `user_settings.json` via `/Gallery/settings/patch`;
+  saving the pack dialog pushes the values back into ComfyUI's settings store.
 - Everything else is backward compatible with upstream `user_settings.json`.
 
 ## Build

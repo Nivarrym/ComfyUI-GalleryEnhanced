@@ -4,12 +4,17 @@ import { App, Button, Input, InputNumber, Modal, Select, Tooltip, Typography } f
 import RotateLeftOutlined from '@ant-design/icons/lib/icons/RotateLeftOutlined';
 import RotateRightOutlined from '@ant-design/icons/lib/icons/RotateRightOutlined';
 import SwapOutlined from '@ant-design/icons/lib/icons/SwapOutlined';
+import ScissorOutlined from '@ant-design/icons/lib/icons/ScissorOutlined';
+import ExpandAltOutlined from '@ant-design/icons/lib/icons/ExpandAltOutlined';
 import ExportOutlined from '@ant-design/icons/lib/icons/ExportOutlined';
 import { useGalleryContext } from './GalleryContext';
 import { ComfyAppApi, type EditImageOperation } from './ComfyAppApi';
+import { matchesShortcut, shortcutLabel } from './hotkeys';
 import {
     CROP_RATIO_OPTIONS,
     MIN_CROP,
+    RESAMPLE_OPTIONS,
+    RESIZE_PRESETS,
     clampCropRect,
     clampValue,
     fitCropToRatio,
@@ -20,14 +25,25 @@ import { findAssetLocation, splitAssetName, validateAssetName } from './renameUt
 import { assetUrl } from './assetUrls';
 
 const EDITOR_Z_INDEX = 2147483005;
+const MAX_RESIZE = 16384;
 
-type DragMode = 'move' | 'nw' | 'ne' | 'sw' | 'se';
+type EditorTool = 'none' | 'crop' | 'resize';
+type CropHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se';
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
-interface DragState {
-    mode: DragMode;
+interface CropDragState {
+    mode: CropHandle;
     startX: number;
     startY: number;
     startCrop: CropRect;
+}
+
+interface ResizeDragState {
+    mode: ResizeHandle;
+    startX: number;
+    startY: number;
+    startWidth: number;
+    startHeight: number;
 }
 
 function makeCanvas(width: number, height: number): HTMLCanvasElement {
@@ -44,8 +60,19 @@ function isFullCrop(crop: CropRect, width: number, height: number): boolean {
         && Math.abs(crop.height - height) < 1;
 }
 
+function scaleCanvas(source: HTMLCanvasElement, width: number, height: number): HTMLCanvasElement {
+    const next = makeCanvas(width, height);
+    const context = next.getContext('2d');
+    if (context) {
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(source, 0, 0, width, height);
+    }
+    return next;
+}
+
 export function GalleryImageEditor() {
-    const { editAssetUrl, setEditAssetUrl, data, runAsync } = useGalleryContext();
+    const { editAssetUrl, setEditAssetUrl, data, runAsync, settings } = useGalleryContext();
     const { message } = App.useApp();
     const located = useMemo(
         () => findAssetLocation(data?.folders, editAssetUrl ?? ''),
@@ -55,8 +82,12 @@ export function GalleryImageEditor() {
     const [image, setImage] = useState<HTMLImageElement | null>(null);
     const [working, setWorking] = useState<HTMLCanvasElement | null>(null);
     const [operations, setOperations] = useState<EditImageOperation[]>([]);
+    const [tool, setTool] = useState<EditorTool>('none');
     const [ratioKey, setRatioKey] = useState('free');
     const [crop, setCrop] = useState<CropRect>({ x: 0, y: 0, width: 0, height: 0 });
+    const [resizeSize, setResizeSize] = useState({ width: 0, height: 0 });
+    const [resizePreset, setResizePreset] = useState('custom');
+    const [resample, setResample] = useState('lanczos');
     const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
     const [scale, setScale] = useState(1);
     const [saving, setSaving] = useState(false);
@@ -64,27 +95,33 @@ export function GalleryImageEditor() {
     const [saveAsBase, setSaveAsBase] = useState('');
     const [error, setError] = useState<string | null>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const dragRef = useRef<DragState | null>(null);
+    const cropDragRef = useRef<CropDragState | null>(null);
+    const resizeDragRef = useRef<ResizeDragState | null>(null);
 
     const ratio = useMemo(
         () => CROP_RATIO_OPTIONS.find((option) => option.value === ratioKey)?.ratio ?? null,
         [ratioKey],
     );
 
-    const defaultCrop = useCallback((width: number, height: number): CropRect => {
-        const full = { x: 0, y: 0, width, height };
-        return ratio ? fitCropToRatio(full, ratio, width, height) : full;
-    }, [ratio]);
+    const resetSurfaces = useCallback((canvas: HTMLCanvasElement) => {
+        setCrop({ x: 0, y: 0, width: canvas.width, height: canvas.height });
+        setResizeSize({ width: canvas.width, height: canvas.height });
+        setResizePreset('custom');
+    }, []);
 
     // Load the selected asset and reset all edit state.
     useEffect(() => {
         setImage(null);
         setWorking(null);
         setOperations([]);
+        setTool('none');
         setRatioKey('free');
         setSaveAsMode(false);
         setError(null);
         setCrop({ x: 0, y: 0, width: 0, height: 0 });
+        setResizeSize({ width: 0, height: 0 });
+        setResizePreset('custom');
+        setResample('lanczos');
         if (!asset) return;
         const next = new Image();
         next.decoding = 'async';
@@ -94,6 +131,7 @@ export function GalleryImageEditor() {
             setImage(next);
             setWorking(canvas);
             setCrop({ x: 0, y: 0, width: canvas.width, height: canvas.height });
+            setResizeSize({ width: canvas.width, height: canvas.height });
         };
         next.onerror = () => setError('Could not load the image');
         next.src = assetUrl(asset);
@@ -121,28 +159,58 @@ export function GalleryImageEditor() {
         setScale(nextScale);
     }, [working]);
 
-    /** Bake the current crop selection into a new working canvas. */
-    const commitCrop = useCallback((source: HTMLCanvasElement) => {
-        if (isFullCrop(crop, source.width, source.height)) {
-            return { canvas: source, operation: null as EditImageOperation | null };
+    /** Bake the active tool (crop or resize) into a canvas + ordered operation. */
+    const prepareActiveTool = useCallback((): { canvas: HTMLCanvasElement | null; operations: EditImageOperation[] } => {
+        if (!working) return { canvas: null, operations: [] };
+        if (tool === 'crop' && !isFullCrop(crop, working.width, working.height)) {
+            const rect = clampCropRect(crop, working.width, working.height);
+            const canvas = makeCanvas(rect.width, rect.height);
+            canvas.getContext('2d')?.drawImage(
+                working,
+                rect.x, rect.y, rect.width, rect.height,
+                0, 0, rect.width, rect.height,
+            );
+            return { canvas, operations: [{ type: 'crop', ...rect }] };
         }
-        const rect = clampCropRect(crop, source.width, source.height);
-        const next = makeCanvas(rect.width, rect.height);
-        next.getContext('2d')?.drawImage(
-            source,
-            rect.x, rect.y, rect.width, rect.height,
-            0, 0, rect.width, rect.height,
-        );
-        return {
-            canvas: next,
-            operation: { type: 'crop', ...rect } as EditImageOperation,
-        };
-    }, [crop]);
+        if (tool === 'resize'
+            && (resizeSize.width !== working.width || resizeSize.height !== working.height)) {
+            return {
+                canvas: scaleCanvas(working, resizeSize.width, resizeSize.height),
+                operations: [{
+                    type: 'resize',
+                    width: resizeSize.width,
+                    height: resizeSize.height,
+                    resample,
+                }],
+            };
+        }
+        return { canvas: working, operations: [] };
+    }, [crop, resample, resizeSize, tool, working]);
+
+    const commitActiveTool = useCallback((nextTool?: EditorTool) => {
+        const prepared = prepareActiveTool();
+        if (!prepared.canvas) return;
+        if (prepared.operations.length > 0) {
+            setWorking(prepared.canvas);
+            setOperations((previous) => [...previous, ...prepared.operations]);
+        }
+        resetSurfaces(prepared.canvas);
+        if (nextTool !== undefined) setTool(nextTool);
+    }, [prepareActiveTool, resetSurfaces]);
+
+    const selectTool = useCallback((next: EditorTool) => {
+        if (next === tool) {
+            commitActiveTool('none');
+            return;
+        }
+        commitActiveTool(next);
+        if (next === 'crop') setRatioKey('free');
+    }, [commitActiveTool, tool]);
 
     const rotate = useCallback((clockwise: boolean) => {
-        if (!working) return;
-        const committed = commitCrop(working);
-        const base = committed.canvas;
+        const prepared = prepareActiveTool();
+        if (!prepared.canvas) return;
+        const base = prepared.canvas;
         const next = makeCanvas(base.height, base.width);
         const context = next.getContext('2d');
         if (!context) return;
@@ -152,16 +220,16 @@ export function GalleryImageEditor() {
         setWorking(next);
         setOperations((previous) => [
             ...previous,
-            ...(committed.operation ? [committed.operation] : []),
+            ...prepared.operations,
             { type: 'rotate', value: clockwise ? 90 : 270 },
         ]);
-        setCrop(defaultCrop(next.width, next.height));
-    }, [commitCrop, defaultCrop, working]);
+        resetSurfaces(next);
+    }, [prepareActiveTool, resetSurfaces]);
 
     const flip = useCallback((axis: 'h' | 'v') => {
-        if (!working) return;
-        const committed = commitCrop(working);
-        const base = committed.canvas;
+        const prepared = prepareActiveTool();
+        if (!prepared.canvas) return;
+        const base = prepared.canvas;
         const next = makeCanvas(base.width, base.height);
         const context = next.getContext('2d');
         if (!context) return;
@@ -171,24 +239,24 @@ export function GalleryImageEditor() {
         setWorking(next);
         setOperations((previous) => [
             ...previous,
-            ...(committed.operation ? [committed.operation] : []),
+            ...prepared.operations,
             { type: 'flip', axis },
         ]);
-        setCrop(defaultCrop(next.width, next.height));
-    }, [commitCrop, defaultCrop, working]);
+        resetSurfaces(next);
+    }, [prepareActiveTool, resetSurfaces]);
 
-    const applyCrop = useCallback(() => {
-        if (!working) return;
-        if (isFullCrop(crop, working.width, working.height)) {
-            message.info('Select a crop area first');
+    const applyActive = useCallback(() => {
+        if (tool === 'none') return;
+        const prepared = prepareActiveTool();
+        if (!prepared.canvas) return;
+        if (prepared.operations.length === 0) {
+            message.info(tool === 'crop' ? 'Select a crop area first' : 'Set a different output size first');
             return;
         }
-        const committed = commitCrop(working);
-        if (!committed.operation) return;
-        setWorking(committed.canvas);
-        setOperations((previous) => [...previous, committed.operation as EditImageOperation]);
-        setCrop(defaultCrop(committed.canvas.width, committed.canvas.height));
-    }, [commitCrop, crop, defaultCrop, message, working]);
+        setWorking(prepared.canvas);
+        setOperations((previous) => [...previous, ...prepared.operations]);
+        resetSurfaces(prepared.canvas);
+    }, [message, prepareActiveTool, resetSurfaces, tool]);
 
     const resetAll = useCallback(() => {
         if (!image) return;
@@ -196,10 +264,12 @@ export function GalleryImageEditor() {
         canvas.getContext('2d')?.drawImage(image, 0, 0);
         setWorking(canvas);
         setOperations([]);
+        setTool('none');
         setRatioKey('free');
-        setCrop({ x: 0, y: 0, width: canvas.width, height: canvas.height });
+        resetSurfaces(canvas);
+        setResample('lanczos');
         setError(null);
-    }, [image]);
+    }, [image, resetSurfaces]);
 
     const selectRatio = (value: string) => {
         setRatioKey(value);
@@ -236,18 +306,57 @@ export function GalleryImageEditor() {
         ));
     };
 
-    const startDrag = (event: React.PointerEvent, mode: DragMode) => {
+    const setResizeWidth = (value: number | null) => {
+        if (value === null) return;
+        setResizeSize((current) => ({ ...current, width: clampValue(Math.round(value), 1, MAX_RESIZE) }));
+        setResizePreset('custom');
+    };
+
+    const setResizeHeight = (value: number | null) => {
+        if (value === null) return;
+        setResizeSize((current) => ({ ...current, height: clampValue(Math.round(value), 1, MAX_RESIZE) }));
+        setResizePreset('custom');
+    };
+
+    const selectResizePreset = (value: string) => {
+        setResizePreset(value);
+        const preset = RESIZE_PRESETS.find((item) => item.value === value);
+        if (preset?.width && preset.height) {
+            setResizeSize({ width: preset.width, height: preset.height });
+        }
+    };
+
+    const swapDimensions = () => {
+        if (!working) return;
+        if (tool === 'crop') {
+            setCrop((current) => resizeCropToSize(
+                current,
+                current.height,
+                current.width,
+                null,
+                working.width,
+                working.height,
+            ));
+            setRatioKey('free');
+        } else if (tool === 'resize') {
+            setResizeSize((current) => ({ width: current.height, height: current.width }));
+            setResizePreset('custom');
+        }
+    };
+
+    const startCropDrag = (event: React.PointerEvent, mode: CropHandle) => {
+        if (!working) return;
         event.preventDefault();
         event.stopPropagation();
-        dragRef.current = {
+        cropDragRef.current = {
             mode,
             startX: event.clientX,
             startY: event.clientY,
             startCrop: { ...crop },
         };
         const onMove = (moveEvent: PointerEvent) => {
-            const drag = dragRef.current;
-            if (!drag || !working) return;
+            const drag = cropDragRef.current;
+            if (!drag) return;
             const dx = (moveEvent.clientX - drag.startX) / scale;
             const dy = (moveEvent.clientY - drag.startY) / scale;
             const start = drag.startCrop;
@@ -290,7 +399,45 @@ export function GalleryImageEditor() {
             setCrop({ x, y, width, height });
         };
         const onUp = () => {
-            dragRef.current = null;
+            cropDragRef.current = null;
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+    };
+
+    const startResizeDrag = (event: React.PointerEvent, mode: ResizeHandle) => {
+        event.preventDefault();
+        event.stopPropagation();
+        resizeDragRef.current = {
+            mode,
+            startX: event.clientX,
+            startY: event.clientY,
+            startWidth: resizeSize.width,
+            startHeight: resizeSize.height,
+        };
+        const onMove = (moveEvent: PointerEvent) => {
+            const drag = resizeDragRef.current;
+            if (!drag) return;
+            const dx = (moveEvent.clientX - drag.startX) / scale;
+            const dy = (moveEvent.clientY - drag.startY) / scale;
+            let width = drag.startWidth;
+            let height = drag.startHeight;
+            if (drag.mode.includes('e')) width = drag.startWidth + dx;
+            if (drag.mode.includes('w')) width = drag.startWidth - dx;
+            if (drag.mode.includes('s')) height = drag.startHeight + dy;
+            if (drag.mode.includes('n')) height = drag.startHeight - dy;
+            setResizeSize({
+                width: clampValue(Math.round(width), 1, MAX_RESIZE),
+                height: clampValue(Math.round(height), 1, MAX_RESIZE),
+            });
+            setResizePreset('custom');
+        };
+        const onUp = () => {
+            resizeDragRef.current = null;
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
             window.removeEventListener('pointercancel', onUp);
@@ -316,8 +463,17 @@ export function GalleryImageEditor() {
         setSaving(true);
         setError(null);
         const finalOperations: EditImageOperation[] = [...operations];
-        if (!isFullCrop(crop, working.width, working.height)) {
+        if (tool === 'crop' && !isFullCrop(crop, working.width, working.height)) {
             finalOperations.push({ type: 'crop', ...clampCropRect(crop, working.width, working.height) });
+        }
+        if (tool === 'resize'
+            && (resizeSize.width !== working.width || resizeSize.height !== working.height)) {
+            finalOperations.push({
+                type: 'resize',
+                width: resizeSize.width,
+                height: resizeSize.height,
+                resample,
+            });
         }
         const result = await ComfyAppApi.editImage(
             `${located.folderKey}/${asset.name}`,
@@ -333,22 +489,25 @@ export function GalleryImageEditor() {
         await runAsync();
         setEditAssetUrl(undefined);
     }, [
-        asset, crop, existingNames, located, message, operations, runAsync, saveAsName,
-        saveAsValidation, saving, setEditAssetUrl, working,
+        asset, crop, existingNames, located, message, operations, resample, resizeSize,
+        runAsync, saveAsName, saveAsValidation, saving, setEditAssetUrl, tool, working,
     ]);
 
     const saveRef = useRef(performSave);
     saveRef.current = performSave;
 
-    // Ctrl+S saves in place; Ctrl+Shift+S opens the Save as field.
+    // Configurable save shortcuts; Save as is checked first so its chord does
+    // not fall through to Save.
     useEffect(() => {
         if (!editAssetUrl) return;
         const onKeyDown = (event: KeyboardEvent) => {
-            if (!(event.ctrlKey || event.metaKey) || event.code !== 'KeyS') return;
+            const isSaveAs = matchesShortcut(event, settings.saveAsShortcut);
+            const isSave = !isSaveAs && matchesShortcut(event, settings.saveShortcut);
+            if (!isSaveAs && !isSave) return;
             event.preventDefault();
             event.stopPropagation();
             event.stopImmediatePropagation();
-            if (event.shiftKey) {
+            if (isSaveAs) {
                 setSaveAsMode(true);
             } else {
                 void saveRef.current(saveAsMode);
@@ -356,7 +515,7 @@ export function GalleryImageEditor() {
         };
         window.addEventListener('keydown', onKeyDown, true);
         return () => window.removeEventListener('keydown', onKeyDown, true);
-    }, [editAssetUrl, saveAsMode]);
+    }, [editAssetUrl, saveAsMode, settings.saveAsShortcut, settings.saveShortcut]);
 
     const sendToEditor = async () => {
         if (!editAssetUrl) return;
@@ -369,6 +528,15 @@ export function GalleryImageEditor() {
     };
 
     if (!editAssetUrl) return null;
+
+    const activeWidth = tool === 'resize' ? resizeSize.width : crop.width;
+    const activeHeight = tool === 'resize' ? resizeSize.height : crop.height;
+    const resizeFrame = tool === 'resize' && canvasSize.width > 0
+        ? {
+            width: Math.min(canvasSize.width, Math.max(24, resizeSize.width * scale)),
+            height: Math.min(canvasSize.height, Math.max(24, resizeSize.height * scale)),
+        }
+        : { width: 0, height: 0 };
 
     return (
         <Modal
@@ -402,37 +570,93 @@ export function GalleryImageEditor() {
                         <Tooltip title="Flip vertical">
                             <Button size="small" icon={<SwapOutlined rotate={90} />} onClick={() => flip('v')} />
                         </Tooltip>
-                        <Select
+                        <Button
                             size="small"
-                            value={ratioKey}
-                            onChange={selectRatio}
-                            options={CROP_RATIO_OPTIONS.map(({ value, label }) => ({ value, label }))}
-                            style={{ width: 116 }}
-                            aria-label="Crop aspect ratio"
-                        />
+                            type={tool === 'crop' ? 'primary' : 'default'}
+                            icon={<ScissorOutlined />}
+                            onClick={() => selectTool('crop')}
+                        >
+                            Crop
+                        </Button>
+                        <Button
+                            size="small"
+                            type={tool === 'resize' ? 'primary' : 'default'}
+                            icon={<ExpandAltOutlined />}
+                            onClick={() => selectTool('resize')}
+                        >
+                            Resize
+                        </Button>
+                        {tool === 'crop' && (
+                            <Select
+                                size="small"
+                                value={ratioKey}
+                                onChange={selectRatio}
+                                options={CROP_RATIO_OPTIONS.map(({ value, label }) => ({ value, label }))}
+                                style={{ width: 116 }}
+                                aria-label="Crop aspect ratio"
+                            />
+                        )}
+                        {tool === 'resize' && (
+                            <>
+                                <Select
+                                    size="small"
+                                    value={resizePreset}
+                                    onChange={selectResizePreset}
+                                    options={RESIZE_PRESETS.map(({ value, label }) => ({ value, label }))}
+                                    style={{ width: 136 }}
+                                    aria-label="Resize preset"
+                                />
+                                <Select
+                                    size="small"
+                                    value={resample}
+                                    onChange={setResample}
+                                    options={RESAMPLE_OPTIONS}
+                                    style={{ width: 112 }}
+                                    aria-label="Resampling mode"
+                                />
+                            </>
+                        )}
                         <InputNumber
                             size="small"
                             min={1}
-                            max={working.width}
+                            max={tool === 'resize' ? MAX_RESIZE : working.width}
                             precision={0}
                             addonBefore="W"
-                            value={Math.round(crop.width)}
-                            onChange={setCropWidth}
+                            value={Math.round(activeWidth)}
+                            disabled={tool === 'none'}
+                            onChange={tool === 'resize' ? setResizeWidth : setCropWidth}
                             style={{ width: 120 }}
-                            aria-label="Crop width"
+                            aria-label="Width"
                         />
                         <InputNumber
                             size="small"
                             min={1}
-                            max={working.height}
+                            max={tool === 'resize' ? MAX_RESIZE : working.height}
                             precision={0}
                             addonBefore="H"
-                            value={Math.round(crop.height)}
-                            onChange={setCropHeight}
+                            value={Math.round(activeHeight)}
+                            disabled={tool === 'none'}
+                            onChange={tool === 'resize' ? setResizeHeight : setCropHeight}
                             style={{ width: 120 }}
-                            aria-label="Crop height"
+                            aria-label="Height"
                         />
-                        <Button size="small" type="primary" onClick={applyCrop}>Apply crop</Button>
+                        <Tooltip title="Swap width and height">
+                            <Button
+                                size="small"
+                                icon={<SwapOutlined rotate={90} />}
+                                disabled={tool === 'none'}
+                                onClick={swapDimensions}
+                                aria-label="Swap width and height"
+                            />
+                        </Tooltip>
+                        <Button
+                            size="small"
+                            type="primary"
+                            disabled={tool === 'none'}
+                            onClick={applyActive}
+                        >
+                            {tool === 'resize' ? 'Apply resize' : 'Apply crop'}
+                        </Button>
                         <Button size="small" onClick={resetAll}>Reset all</Button>
                         <span className="gallery-editor-crop-size">
                             {working.width} × {working.height} px
@@ -444,19 +668,45 @@ export function GalleryImageEditor() {
                         style={{ width: canvasSize.width, height: canvasSize.height }}
                     >
                         <canvas ref={canvasRef} className="gallery-editor-canvas" />
-                        <div
-                            className="gallery-editor-crop"
-                            style={{ left: crop.x * scale, top: crop.y * scale, width: crop.width * scale, height: crop.height * scale }}
-                            onPointerDown={(event) => startDrag(event, 'move')}
-                        >
-                            {(['nw', 'ne', 'sw', 'se'] as DragMode[]).map((corner) => (
-                                <span
-                                    key={corner}
-                                    className={`gallery-editor-crop-handle is-${corner}`}
-                                    onPointerDown={(event) => startDrag(event, corner)}
-                                />
-                            ))}
-                        </div>
+                        {tool === 'crop' && (
+                            <div
+                                className="gallery-editor-crop"
+                                style={{
+                                    left: crop.x * scale,
+                                    top: crop.y * scale,
+                                    width: crop.width * scale,
+                                    height: crop.height * scale,
+                                }}
+                                onPointerDown={(event) => startCropDrag(event, 'move')}
+                            >
+                                {(['nw', 'ne', 'sw', 'se'] as CropHandle[]).map((corner) => (
+                                    <span
+                                        key={corner}
+                                        className={`gallery-editor-crop-handle is-${corner}`}
+                                        onPointerDown={(event) => startCropDrag(event, corner)}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                        {tool === 'resize' && (
+                            <div
+                                className="gallery-editor-resize"
+                                style={{
+                                    left: (canvasSize.width - resizeFrame.width) / 2,
+                                    top: (canvasSize.height - resizeFrame.height) / 2,
+                                    width: resizeFrame.width,
+                                    height: resizeFrame.height,
+                                }}
+                            >
+                                {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as ResizeHandle[]).map((handle) => (
+                                    <span
+                                        key={handle}
+                                        className={`gallery-editor-resize-handle is-${handle}`}
+                                        onPointerDown={(event) => startResizeDrag(event, handle)}
+                                    />
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     <div className="gallery-editor-footer">
@@ -481,10 +731,10 @@ export function GalleryImageEditor() {
                         ) : (
                             <div className="gallery-editor-saveas">
                                 <Button size="small" type="primary" loading={saving} onClick={() => void performSave(false)}>
-                                    Save (Ctrl+S)
+                                    Save ({shortcutLabel(settings.saveShortcut)})
                                 </Button>
                                 <Button size="small" onClick={() => setSaveAsMode(true)}>
-                                    Save as (Ctrl+Shift+S)
+                                    Save as ({shortcutLabel(settings.saveAsShortcut)})
                                 </Button>
                                 <Button size="small" icon={<ExportOutlined />} onClick={() => void sendToEditor()}>
                                     Send to editor
@@ -497,9 +747,9 @@ export function GalleryImageEditor() {
                         )}
                         {error && <Typography.Text type="danger">{error}</Typography.Text>}
                         <Typography.Text type="secondary" className="gallery-settings-hint">
-                            Rotation, flips and Apply crop update the working image immediately; Save
-                            also commits a pending crop. PNG workflow/prompt metadata is preserved.
-                            Save overwrites the asset, Save as writes a new file next to it.
+                            Crop and Resize are tools: activate one to see its handles. Rotation,
+                            flips and Apply commit the active tool into the working image; Save also
+                            commits a pending tool. PNG workflow/prompt metadata is preserved.
                         </Typography.Text>
                     </div>
                 </div>

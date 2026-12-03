@@ -190,7 +190,7 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                 />
             </Tooltip>
             {count < selectableImages.length && (
-                <Tooltip title="Select all visible assets (Ctrl+A)">
+                <Tooltip title={`Select all visible assets (${shortcutLabel(settings.selectAllShortcut)})`}>
                     <Button size="small" icon={<CheckSquareOutlined />} onClick={selectAllVisible}>
                         Select all
                     </Button>
@@ -254,15 +254,16 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                     Compare
                 </Button>
             </Tooltip>
-            <Button
-                size="small"
-                danger
-                type="primary"
-                icon={<DeleteOutlined />}
-                onClick={confirmDelete}
-            >
-                Delete
-            </Button>
+            <Tooltip title="Delete selected assets">
+                <Button
+                    size="small"
+                    danger
+                    type="primary"
+                    icon={<DeleteOutlined />}
+                    onClick={confirmDelete}
+                    aria-label="Delete selected assets"
+                />
+            </Tooltip>
             <Tooltip title="Clear selection (Esc)">
                 <Button
                     className="gallery-selection-clear"

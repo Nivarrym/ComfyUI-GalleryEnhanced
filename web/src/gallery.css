@@ -397,8 +397,17 @@
     box-sizing: border-box;
 }
 
+.gallery-preview-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 92vw;
+    flex-wrap: wrap;
+}
+
 .gallery-preview-filename {
-    max-width: 80vw;
+    max-width: 56vw;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -418,6 +427,21 @@
     max-width: 100%;
     max-height: calc(100vh - 210px);
     object-fit: contain;
+}
+
+.gallery-preview-meta {
+    max-width: 40vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 12px;
+    line-height: 1.5;
+    pointer-events: none;
+    user-select: none;
 }
 
 /* Only the media itself should swallow clicks in the preview. The shell adds
@@ -1089,6 +1113,82 @@
     cursor: nwse-resize;
 }
 
+.gallery-editor-resize {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px dashed rgba(255, 255, 255, 0.95);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+}
+
+.gallery-editor-resize-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: #fff;
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
+    pointer-events: auto;
+}
+
+.gallery-editor-resize-handle.is-nw {
+    left: -5px;
+    top: -5px;
+    cursor: nwse-resize;
+}
+
+.gallery-editor-resize-handle.is-ne {
+    right: -5px;
+    top: -5px;
+    cursor: nesw-resize;
+}
+
+.gallery-editor-resize-handle.is-sw {
+    left: -5px;
+    bottom: -5px;
+    cursor: nesw-resize;
+}
+
+.gallery-editor-resize-handle.is-se {
+    right: -5px;
+    bottom: -5px;
+    cursor: nwse-resize;
+}
+
+.gallery-editor-resize-handle.is-n,
+.gallery-editor-resize-handle.is-s {
+    left: 50%;
+    width: 14px;
+    height: 8px;
+    cursor: ns-resize;
+    transform: translateX(-50%);
+}
+
+.gallery-editor-resize-handle.is-n {
+    top: -4px;
+}
+
+.gallery-editor-resize-handle.is-s {
+    bottom: -4px;
+}
+
+.gallery-editor-resize-handle.is-e,
+.gallery-editor-resize-handle.is-w {
+    top: 50%;
+    width: 8px;
+    height: 14px;
+    cursor: ew-resize;
+    transform: translateY(-50%);
+}
+
+.gallery-editor-resize-handle.is-e {
+    right: -4px;
+}
+
+.gallery-editor-resize-handle.is-w {
+    left: -4px;
+}
+
 .gallery-editor-footer {
     display: flex;
     flex-direction: column;
@@ -1117,6 +1217,21 @@
 
 .gallery-settings-field.full {
     grid-column: 1 / -1;
+}
+
+.gallery-setting-path {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+}
+
+.gallery-setting-path .ant-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.gallery-setting-path .ant-btn {
+    height: 24px;
 }
 
 .gallery-settings-field > span {

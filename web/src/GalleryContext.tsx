@@ -10,6 +10,7 @@ import type { FileDetails, FilesTree, AssetTagState } from './types';
 import { hasMetadata } from './types';
 import { assetUrl } from './assetUrls';
 import { matchesShortcut } from './hotkeys';
+import { syncToComfySettings } from './comfySettings';
 import { findAssetLocation } from './renameUtils';
 import { perfMark, perfMeasure, setPerfEnabled } from './perf';
 
@@ -26,7 +27,7 @@ export interface SettingsState {
     autoPlayVideos: boolean;
     hideOpenButton: boolean;
     darkMode: boolean;
-    galleryShortcut: boolean;
+    openGalleryShortcut: string;
     expandAllFolders: boolean;
     disableLogs: boolean;
     usePollingObserver: boolean;
@@ -39,10 +40,23 @@ export interface SettingsState {
     /** Configurable multi-selection mark shortcuts, e.g. "Shift+Backspace". */
     multiTrashShortcut: string;
     multiFavoriteShortcut: string;
+    renameShortcut: string;
+    batchRenameShortcut: string;
+    trashShortcut: string;
+    favoriteShortcut: string;
+    previewShortcut: string;
+    selectAllShortcut: string;
+    deleteShortcut: string;
+    clearSelectionShortcut: string;
+    saveShortcut: string;
+    saveAsShortcut: string;
     showSiblingFolders: boolean;
     showChildFolders: boolean;
     /** Executable used by "Send to editor"; empty means the OS default app. */
     externalEditor: string;
+    viewerPath: string;
+    useSystemViewer: boolean;
+    useSystemEditor: boolean;
     thumbSize: number;
     sidebarWidth: number;
     pageMode: PageMode;
@@ -57,7 +71,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
     autoPlayVideos: true,
     hideOpenButton: false,
     darkMode: false,
-    galleryShortcut: true,
+    openGalleryShortcut: 'Ctrl+KeyG',
     expandAllFolders: true,
     disableLogs: false,
     usePollingObserver: false,
@@ -69,9 +83,22 @@ export const DEFAULT_SETTINGS: SettingsState = {
     skipTrashWhenAdvancing: true,
     multiTrashShortcut: 'Shift+Backspace',
     multiFavoriteShortcut: 'Shift+KeyF',
+    renameShortcut: 'F2',
+    batchRenameShortcut: 'Shift+F2',
+    trashShortcut: 'Backspace',
+    favoriteShortcut: 'KeyF',
+    previewShortcut: 'Space',
+    selectAllShortcut: 'Ctrl+KeyA',
+    deleteShortcut: 'Delete',
+    clearSelectionShortcut: 'Escape',
+    saveShortcut: 'Ctrl+KeyS',
+    saveAsShortcut: 'Ctrl+Shift+KeyS',
     showSiblingFolders: false,
     showChildFolders: false,
     externalEditor: '',
+    viewerPath: '',
+    useSystemViewer: true,
+    useSystemEditor: false,
     thumbSize: 350,
     sidebarWidth: 320,
     pageMode: 'endless',
@@ -304,6 +331,21 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         settingsRef.current = mergedSettings;
     }, [mergedSettings]);
 
+    // Changes made in ComfyUI's own Settings dialog are patched into the pack
+    // settings server-side; mirror them into the live context without writing
+    // the whole settings file again.
+    useEffect(() => {
+        const handler = (event: Event) => {
+            const patch = (event as CustomEvent<Partial<SettingsState>>).detail;
+            if (!patch || typeof patch !== 'object') return;
+            const next = { ...settingsRef.current, ...patch } as SettingsState;
+            settingsRef.current = next;
+            setSettings(next);
+        };
+        window.addEventListener('gallery:setting-sync', handler);
+        return () => window.removeEventListener('gallery:setting-sync', handler);
+    }, [setSettings]);
+
     useEffect(() => {
         anchorRef.current = selectionAnchor;
     }, [selectionAnchor]);
@@ -428,6 +470,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
                 perfMeasure('settings.fetch', start, { keys: Object.keys(serverSettings || {}).length });
                 setSettings(merged);
                 settingsRef.current = merged;
+                syncToComfySettings(merged);
                 setPerfEnabled(FORCE_PERF || merged.debugPerf);
                 appliedMonitorKeyRef.current = monitorKey(merged);
 
@@ -956,6 +999,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         setPerfEnabled(FORCE_PERF || !!newSettings.debugPerf);
         setSettings(newSettings);
         ComfyAppApi.saveSettings(newSettings);
+        syncToComfySettings(newSettings);
     }, [setSettings]);
 
     const setPageMode = useCallback((mode: PageMode) => {
@@ -966,7 +1010,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
     useEventListener('keydown', (event: KeyboardEvent) => {
         const target = event.target as HTMLElement | null;
         const typing = !!target?.closest('input, textarea, select, [contenteditable="true"]');
-        if (mergedSettings.galleryShortcut && event.code === "KeyG" && (event.ctrlKey || event.metaKey)) {
+        if (mergedSettings.openGalleryShortcut && matchesShortcut(event, mergedSettings.openGalleryShortcut)) {
             try {
                 event.preventDefault();
                 event.stopPropagation();
@@ -983,16 +1027,21 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         // Another dialog (settings, confirmation or the metadata overlay) owns
         // the keyboard while it is open.
         const overlayOwnsKeyboard = () => anotherModalOpen() || !!document.querySelector('.gallery-info-overlay');
-        // F2 renames the previewed/hovered asset; Shift+F2 opens batch rename.
-        if (!event.repeat && event.code === 'F2') {
+        // Configurable rename shortcuts: batch rename runs first so its chord
+        // does not fall through to the single-asset rename.
+        if (!event.repeat && matchesShortcut(event, mergedSettings.batchRenameShortcut)) {
             if (overlayOwnsKeyboard()) return;
             event.preventDefault();
             event.stopPropagation();
             event.stopImmediatePropagation();
-            if (event.shiftKey) {
-                if (selectedImages.length > 0) setBatchRenameOpen(true);
-                return;
-            }
+            if (selectedImages.length > 0) setBatchRenameOpen(true);
+            return;
+        }
+        if (!event.repeat && matchesShortcut(event, mergedSettings.renameShortcut)) {
+            if (overlayOwnsKeyboard()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
             const target = previewRootOpen()
                 ? previewAssetUrl
                 : (hoveredAssetUrl ?? (selectedImages.length === 1 ? selectedImages[0] : undefined));
@@ -1014,7 +1063,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         }
         // Space is the preview toggle: open the card under the pointer, or
         // close the preview that is already open.
-        if (!event.repeat && event.code === 'Space') {
+        if (!event.repeat && matchesShortcut(event, mergedSettings.previewShortcut)) {
             if (overlayOwnsKeyboard()) return;
             event.preventDefault();
             event.stopPropagation();
@@ -1039,7 +1088,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         // Backspace toggles the trash mark. Inside the preview it targets the
         // previewed asset; in the grid it targets the asset under the pointer.
         // The active multi-selection is deliberately never used here.
-        if (!event.repeat && event.code === 'Backspace') {
+        if (!event.repeat && matchesShortcut(event, mergedSettings.trashShortcut)) {
             if (overlayOwnsKeyboard()) return;
             event.preventDefault();
             event.stopPropagation();
@@ -1053,7 +1102,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             }
             return;
         }
-        if (!event.repeat && event.code === 'KeyF') {
+        if (!event.repeat && matchesShortcut(event, mergedSettings.favoriteShortcut)) {
             const previewOpen = previewRootOpen();
             const targetUrls = previewOpen
                 ? (previewAssetUrl ? [previewAssetUrl] : [])
@@ -1071,12 +1120,12 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             }
             return;
         }
-        if ((event.ctrlKey || event.metaKey) && event.code === 'KeyA') {
+        if (matchesShortcut(event, mergedSettings.selectAllShortcut)) {
             event.preventDefault();
             selectAllVisible();
             return;
         }
-        if (event.code === 'Escape' && selectedImages.length > 0) {
+        if (selectedImages.length > 0 && matchesShortcut(event, mergedSettings.clearSelectionShortcut)) {
             // Image preview and nested modals own their Escape handling.
             if (document.querySelector('.ant-image-preview-root')) return;
             if (anotherModalOpen()) return;
@@ -1090,7 +1139,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             setOpen(false);
             return;
         }
-        if (event.code === 'Delete' && selectedImages.length > 0) {
+        if (selectedImages.length > 0 && matchesShortcut(event, mergedSettings.deleteShortcut)) {
             // A plain preview is a read-only viewer: Delete must not touch the
             // selection while it is open. Selection previews explicitly allow it.
             if (document.querySelector('.ant-image-preview-root') && previewModeRef.current !== 'selection') {

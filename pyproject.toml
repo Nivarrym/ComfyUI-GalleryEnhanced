@@ -1,6 +1,6 @@
 [project]
 name = "gallery-enhanced"
-version = "2.20.3"
+version = "2.21.0"
 description = "Fast ComfyUI output gallery with batch selection, trash/favorites, quick cleanup, folder editing, A/B comparison, mask editing, and gallery loader nodes."
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -31,6 +31,7 @@ export interface RenameAssetResult extends AssetActionResult {
 
 export type EditImageOperation =
     | { type: 'crop'; x: number; y: number; width: number; height: number }
+    | { type: 'resize'; width: number; height: number; resample: string }
     | { type: 'rotate'; value: 90 | 180 | 270 }
     | { type: 'flip'; axis: 'h' | 'v' };
 
@@ -372,5 +373,22 @@ export const ComfyAppApi = {
                 body: JSON.stringify(settings)
             });
         } catch(e) { console.error(e); }
+    },
+    patchSettings: async (patch: Record<string, unknown>): Promise<Record<string, unknown>> => {
+        const response = await app.api.fetchApi("/Gallery/settings/patch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch)
+        });
+        if (!response.ok) throw new Error(`settings patch HTTP ${response.status}`);
+        return response.json();
+    },
+    browseExecutable: async (kind: 'viewer' | 'editor'): Promise<{ ok: boolean; path?: string; error?: string }> => {
+        const response = await app.api.fetchApi("/Gallery/browse-executable", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ kind })
+        });
+        return response.json();
     },
 };

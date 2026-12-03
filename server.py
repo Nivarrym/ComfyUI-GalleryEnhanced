@@ -666,6 +666,24 @@ async def edit_image(request):
                 right = max(left + 1, min(x + width, image.width))
                 bottom = max(top + 1, min(y + height, image.height))
                 image = image.crop((left, top, right, bottom))
+            elif kind == "resize":
+                try:
+                    width = int(operation.get("width", 0))
+                    height = int(operation.get("height", 0))
+                except (TypeError, ValueError):
+                    return web.json_response({"ok": False, "error": "Invalid resize dimensions"}, status=400)
+                if width <= 0 or height <= 0 or width > 16384 or height > 16384:
+                    return web.json_response({"ok": False, "error": "Invalid resize dimensions"}, status=400)
+                resample_name = str(operation.get("resample", "lanczos")).lower()
+                resample = {
+                    "lanczos": Image.Resampling.LANCZOS,
+                    "bicubic": Image.Resampling.BICUBIC,
+                    "bilinear": Image.Resampling.BILINEAR,
+                    "nearest": Image.Resampling.NEAREST,
+                    "box": Image.Resampling.BOX,
+                    "hamming": Image.Resampling.HAMMING,
+                }.get(resample_name, Image.Resampling.LANCZOS)
+                image = image.resize((width, height), resample)
             elif kind == "rotate":
                 try:
                     value = int(operation.get("value", 0)) % 360
@@ -872,7 +890,13 @@ async def open_asset_external(request):
     try:
         data = await request.json()
         resolved = _resolve_action_asset(data.get("image_path") if isinstance(data, dict) else None)
-        await asyncio.to_thread(_open_with_default_app, resolved.path)
+        settings = load_settings()
+        use_system = bool(settings.get("useSystemViewer", True))
+        viewer = str(settings.get("viewerPath") or "").strip()
+        if use_system or not viewer:
+            await asyncio.to_thread(_open_with_default_app, resolved.path)
+        else:
+            await asyncio.to_thread(_open_with_editor, resolved.path, viewer)
         return web.json_response({"ok": True})
     except gallery_paths.GalleryPathError as e:
         return web.json_response({"ok": False, "error": str(e)}, status=e.status)
@@ -887,13 +911,17 @@ async def open_asset_in_editor(request):
         data = await request.json()
         resolved = _resolve_action_asset(data.get("image_path") if isinstance(data, dict) else None)
         settings = load_settings()
+        use_system = bool(settings.get("useSystemEditor", False))
         editor = str(settings.get("externalEditor") or "").strip()
-        if not editor:
+        if use_system:
+            await asyncio.to_thread(_open_with_default_app, resolved.path)
+        elif editor:
+            await asyncio.to_thread(_open_with_editor, resolved.path, editor)
+        else:
             return web.json_response(
                 {"ok": False, "error": "Configure the external editor executable in Gallery settings"},
                 status=400,
             )
-        await asyncio.to_thread(_open_with_editor, resolved.path, editor)
         return web.json_response({"ok": True})
     except gallery_paths.GalleryPathError as e:
         return web.json_response({"ok": False, "error": str(e)}, status=e.status)
@@ -905,6 +933,65 @@ async def open_asset_in_editor(request):
 # ---------------------------------------------------------------------------
 # Performance records
 # ---------------------------------------------------------------------------
+
+@PromptServer.instance.routes.post("/Gallery/settings/patch")
+async def patch_settings(request):
+    try:
+        data = await request.json()
+        if not isinstance(data, dict):
+            return web.Response(status=400, text="Invalid settings payload")
+        settings = load_settings()
+        settings.update(data)
+        save_settings_to_file(settings)
+        gallery_config.disable_logs = bool(settings.get("disableLogs", gallery_config.disable_logs))
+        _apply_perf_setting(settings)
+        scan_service.invalidate()
+        return web.json_response(settings)
+    except Exception as e:
+        return web.Response(status=500, text=str(e))
+
+
+@PromptServer.instance.routes.post("/Gallery/browse-executable")
+async def browse_executable(request):
+    """Open the native file picker and return the chosen executable path."""
+    try:
+        data = await request.json()
+        kind = str(data.get("kind") or "viewer")
+        if kind not in {"viewer", "editor"}:
+            return web.json_response({"ok": False, "error": "Invalid program kind"}, status=400)
+        if os.name != "nt":
+            return web.json_response(
+                {"ok": False, "error": "Native browse is only supported on Windows"},
+                status=501,
+            )
+        title = "Select viewer executable" if kind == "viewer" else "Select editor executable"
+        script = (
+            "$ErrorActionPreference = 'Stop'; "
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$dialog = New-Object System.Windows.Forms.OpenFileDialog; "
+            "$dialog.Filter = 'Executables (*.exe)|*.exe|All files (*.*)|*.*'; "
+            f"$dialog.Title = '{title}'; "
+            "if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { "
+            "[Console]::Out.Write($dialog.FileName) }"
+        )
+        result = await asyncio.to_thread(
+            subprocess.run,
+            ["powershell", "-NoProfile", "-STA", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        path = (result.stdout or "").strip()
+        if result.returncode != 0:
+            return web.json_response(
+                {"ok": False, "error": (result.stderr or "File picker failed").strip()},
+                status=500,
+            )
+        return web.json_response({"ok": True, "path": path})
+    except Exception as e:
+        gallery_log(f"Error browsing for an executable: {e}")
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
 
 @PromptServer.instance.routes.get("/Gallery/perf")
 async def get_gallery_perf(request):

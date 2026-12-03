@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Flex, AutoComplete, Button, DatePicker, Modal, Segmented, Select, Tag, Tooltip, Typography } from 'antd';
-import { BugOutlined, CloseSquareFilled, DoubleLeftOutlined, DoubleRightOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, DeleteOutlined, FolderOpenOutlined, ApartmentOutlined } from '@ant-design/icons';
+import { BugOutlined, CloseSquareFilled, DoubleLeftOutlined, DoubleRightOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, DeleteOutlined, FolderOpenOutlined, ApartmentOutlined, SunOutlined, MoonOutlined } from '@ant-design/icons';
 import type { Dayjs } from 'dayjs';
 import { useGalleryContext, type AssetFilter, type PageMode } from './GalleryContext';
 import { useDebounce, useCountDown } from 'ahooks';
@@ -157,6 +157,15 @@ const GalleryHeader = memo(function GalleryHeader() {
                         icon={<BugOutlined />}
                         onClick={() => setShowPerf(true)}
                         aria-label="Performance report"
+                    />
+                </Tooltip>
+                <Tooltip title={settings.darkMode ? 'Switch to light theme' : 'Switch to dark theme'}>
+                    <Button
+                        size={"middle"}
+                        type="text"
+                        icon={settings.darkMode ? <SunOutlined /> : <MoonOutlined />}
+                        onClick={() => setSettings({ ...settings, darkMode: !settings.darkMode })}
+                        aria-label={settings.darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
                     />
                 </Tooltip>
                 <Tooltip title={hasSiblingFolders || settings.showSiblingFolders

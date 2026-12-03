@@ -9,7 +9,7 @@ import { assetUrl } from './assetUrls';
 import { useBoxSelection } from './useBoxSelection';
 import SelectionToolbar from './SelectionToolbar';
 import GalleryGridBody from './GalleryGridBody';
-import { BASE_Z_INDEX } from './ComfyAppApi';
+import { BASE_Z_INDEX, ComfyAppApi } from './ComfyAppApi';
 import { galleryThemeClass } from './theme';
 
 const GalleryImageGrid = () => {
@@ -43,6 +43,57 @@ const GalleryImageGrid = () => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [previewOpen, setPreviewOpen] = useState(false);
     const [previewCurrent, setPreviewCurrent] = useState<number | undefined>(undefined);
+    const [previewInfo, setPreviewInfo] = useState<{
+        resolution?: string;
+        size?: string;
+        date?: string;
+    }>({});
+    const selectableImagesRef = useRef(selectableImages);
+    selectableImagesRef.current = selectableImages;
+
+    // Preview header metadata: resolution, file size and creation date.
+    useEffect(() => {
+        let alive = true;
+        setPreviewInfo({});
+        if (!previewAssetUrl) return;
+        const asset = selectableImagesRef.current.find((item) => item.url === previewAssetUrl);
+        if (!asset) return;
+        const fileinfo = asset.metadata?.fileinfo;
+        setPreviewInfo({
+            resolution: fileinfo?.resolution,
+            size: fileinfo?.size,
+            date: asset.date,
+        });
+        const probe = new window.Image();
+        probe.onload = () => {
+            if (alive) {
+                setPreviewInfo((previous) => ({
+                    ...previous,
+                    resolution: `${probe.naturalWidth}×${probe.naturalHeight}`,
+                }));
+            }
+        };
+        probe.src = assetUrl(asset);
+        if (!fileinfo) {
+            ComfyAppApi.fetchMetadata(asset.url)
+                .then((metadata: { fileinfo?: { resolution?: string; size?: string; date?: string } }) => {
+                    if (!alive) return;
+                    const fetched = metadata?.fileinfo;
+                    if (!fetched) return;
+                    setPreviewInfo((previous) => ({
+                        ...previous,
+                        resolution: fetched.resolution ?? previous.resolution,
+                        size: fetched.size ?? previous.size,
+                        date: previous.date ?? fetched.date,
+                    }));
+                })
+                .catch(() => { });
+        }
+        return () => { alive = false; };
+    }, [previewAssetUrl]);
+    const previewMetaText = [previewInfo.resolution, previewInfo.size, previewInfo.date]
+        .filter(Boolean)
+        .join(' · ');
 
     const handleInfoClick = useCallback((image: FileDetails) => {
         setPreviewMode('plain');
@@ -103,16 +154,21 @@ const GalleryImageGrid = () => {
         if (image.type === 'image') {
             return (
                 <div className="gallery-preview-image-shell">
-                    <div
-                        className="gallery-preview-filename"
-                        title={`${image.name} — double-click to rename`}
-                        onDoubleClick={(event) => {
-                            event.stopPropagation();
-                            event.preventDefault();
-                            setRenameAssetUrl(image.url);
-                        }}
-                    >
-                        {image.name}
+                    <div className="gallery-preview-header">
+                        <div
+                            className="gallery-preview-filename"
+                            title={`${image.name} — double-click to rename`}
+                            onDoubleClick={(event) => {
+                                event.stopPropagation();
+                                event.preventDefault();
+                                setRenameAssetUrl(image.url);
+                            }}
+                        >
+                            {image.name}
+                        </div>
+                        {previewMetaText && (
+                            <div className="gallery-preview-meta">{previewMetaText}</div>
+                        )}
                     </div>
                     {originalNode}
                 </div>
@@ -172,7 +228,7 @@ const GalleryImageGrid = () => {
             );
         }
         return originalNode;
-    }, [previewableImages, settings.autoPlayVideos, stopPropagation, setRenameAssetUrl]);
+    }, [previewableImages, previewMetaText, settings.autoPlayVideos, stopPropagation, setRenameAssetUrl]);
 
     const imageOnChange = useCallback((current: number) => {
         const image = previewableImages[current];

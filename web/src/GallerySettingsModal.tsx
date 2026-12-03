@@ -1,11 +1,11 @@
 import Modal from 'antd/es/modal/Modal';
-import { Button, Input, Select, Switch, Typography } from 'antd';
+import { Button, Input, Select, Switch, Typography, App } from 'antd';
 import type { ReactNode } from 'react';
 import { useGalleryContext, DEFAULT_SETTINGS, type SettingsState } from './GalleryContext';
 import { shortcutFromEvent, shortcutLabel } from './hotkeys';
 import { useSetState } from 'ahooks';
 import { useEffect, useState } from 'react';
-import { BASE_Z_INDEX } from './ComfyAppApi';
+import { BASE_Z_INDEX, ComfyAppApi } from './ComfyAppApi';
 import {
     GithubOutlined,
     LineChartOutlined,
@@ -14,8 +14,7 @@ import {
 } from '@ant-design/icons';
 import { galleryThemeClass } from './theme';
 
-function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
-    return (
+function SettingsSection({ title, children }: { title: string; children: ReactNode }) {    return (
         <section className="gallery-settings-section">
             <div className="gallery-settings-section-title">{title}</div>
             {children}
@@ -114,11 +113,49 @@ function SettingShortcut({
     );
 }
 
+const SHORTCUT_FIELDS: Array<{
+    key: keyof SettingsState;
+    label: string;
+    description: string;
+}> = [
+    { key: 'openGalleryShortcut', label: 'Open gallery', description: 'Works from anywhere in ComfyUI' },
+    { key: 'previewShortcut', label: 'Open/close preview', description: 'Hovered card, or close the open preview' },
+    { key: 'renameShortcut', label: 'Rename asset', description: 'Previewed, hovered or single selected asset' },
+    { key: 'batchRenameShortcut', label: 'Batch rename selected', description: 'Opens prefix/suffix/counter dialog' },
+    { key: 'trashShortcut', label: 'Toggle trash mark', description: 'Previewed asset or card under the pointer' },
+    { key: 'favoriteShortcut', label: 'Toggle favorite mark', description: 'Previewed asset or the selection' },
+    { key: 'selectAllShortcut', label: 'Select all', description: 'Select every visible asset' },
+    { key: 'deleteShortcut', label: 'Delete selected', description: 'Permanently deletes after confirmation' },
+    { key: 'clearSelectionShortcut', label: 'Clear selection', description: 'Escape also closes the gallery when nothing is selected' },
+    { key: 'multiTrashShortcut', label: 'Mark selected as trash', description: 'Applies the trash mark to every selected asset' },
+    { key: 'multiFavoriteShortcut', label: 'Mark selected as favorite', description: 'Applies the favorite mark to every selected asset' },
+    { key: 'saveShortcut', label: 'Quick edit: save', description: 'Saves the edited image in place' },
+    { key: 'saveAsShortcut', label: 'Quick edit: save as', description: 'Opens the Save as field' },
+];
+
 const GallerySettingsModal = () => {
     const { showSettings, setShowSettings, settings, setSettings, setShowPerf, effectiveDarkMode, setThemePreview } = useGalleryContext();
+    const { message } = App.useApp();
     // Staged (unsaved) settings
     const [staged, setStaged] = useSetState<SettingsState>(settings);
     const [extInput, setExtInput] = useState("");
+
+    const browseFor = async (kind: 'viewer' | 'editor') => {
+        try {
+            const result = await ComfyAppApi.browseExecutable(kind);
+            if (!result.ok) {
+                if (result.error) message.error(result.error);
+                return;
+            }
+            if (result.path) {
+                setStaged({
+                    [kind === 'viewer' ? 'viewerPath' : 'externalEditor']: result.path,
+                } as any);
+            }
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : 'Could not open the file picker');
+        }
+    };
 
     // When modal opens, reset staged to current settings
     useEffect(() => {
@@ -210,72 +247,92 @@ const GallerySettingsModal = () => {
                         />
                         <SettingToggle
                             label="Hide open button"
-                            description="Use Ctrl+G instead"
+                            description={`Use ${shortcutLabel(staged.openGalleryShortcut)} instead`}
                             checked={staged.hideOpenButton}
                             onChange={checked => setStaged({ hideOpenButton: checked })}
                         />
                     </div>
                 </SettingsSection>
 
-                <div className="gallery-settings-split">
-                    <SettingsSection title="Performance">
-                        <div className="gallery-setting-grid single">
-                            <SettingToggle
-                                label="Debug performance"
-                                description="Bootstrap / scan / thumbnail timings"
-                                checked={staged.debugPerf}
-                                onChange={checked => setStaged({ debugPerf: checked })}
-                            />
-                            <Button
-                                size="small"
-                                icon={<LineChartOutlined />}
-                                onClick={() => {
-                                    setShowSettings(false);
-                                    setShowPerf(true);
-                                }}
-                            >
-                                Open performance report
-                            </Button>
-                        </div>
-                    </SettingsSection>
+                <SettingsSection title="Paths">
+                    <div className="gallery-setting-grid single">
+                        <SettingToggle
+                            label="Use system default viewer"
+                            description="Open in default viewer uses the OS association"
+                            checked={staged.useSystemViewer}
+                            onChange={checked => setStaged({ useSystemViewer: checked })}
+                        />
+                        <label className="gallery-settings-field full">
+                            <span>Viewer executable path</span>
+                            <div className="gallery-setting-path">
+                                <Input
+                                    size="small"
+                                    value={staged.viewerPath}
+                                    disabled={staged.useSystemViewer}
+                                    onChange={e => setStaged({ viewerPath: e.target.value })}
+                                    placeholder="C:\Program Files\Viewer\viewer.exe"
+                                />
+                                <Button
+                                    size="small"
+                                    disabled={staged.useSystemViewer}
+                                    onClick={() => void browseFor('viewer')}
+                                >
+                                    Browse
+                                </Button>
+                            </div>
+                        </label>
+                        <SettingToggle
+                            label="Use system default editor"
+                            description="Send to editor uses the OS association"
+                            checked={staged.useSystemEditor}
+                            onChange={checked => setStaged({ useSystemEditor: checked })}
+                        />
+                        <label className="gallery-settings-field full">
+                            <span>Editor executable path</span>
+                            <div className="gallery-setting-path">
+                                <Input
+                                    size="small"
+                                    value={staged.externalEditor}
+                                    disabled={staged.useSystemEditor}
+                                    onChange={e => setStaged({ externalEditor: e.target.value })}
+                                    placeholder="C:\Program Files\Editor\editor.exe"
+                                />
+                                <Button
+                                    size="small"
+                                    disabled={staged.useSystemEditor}
+                                    onClick={() => void browseFor('editor')}
+                                >
+                                    Browse
+                                </Button>
+                            </div>
+                        </label>
+                    </div>
+                </SettingsSection>
 
-                    <SettingsSection title="Navigation">
-                        <div className="gallery-setting-grid single">
-                            <SettingToggle
-                                label="Ctrl+G shortcut"
-                                description="Open the gallery from anywhere"
-                                checked={staged.galleryShortcut}
-                                onChange={checked => setStaged({ galleryShortcut: checked })}
-                            />
-                            <SettingToggle
-                                label="Skip trash when advancing"
-                                description="After marking trash, preview jumps to the next unmarked image"
-                                checked={staged.skipTrashWhenAdvancing}
-                                onChange={checked => setStaged({ skipTrashWhenAdvancing: checked })}
-                            />
+                <SettingsSection title="Shortcuts">
+                    <div className="gallery-setting-grid single">
+                        {SHORTCUT_FIELDS.map((field) => (
                             <SettingShortcut
-                                label="Mark selected as trash"
-                                description="Applies the trash mark to every selected asset"
-                                value={staged.multiTrashShortcut}
-                                defaultValue={DEFAULT_SETTINGS.multiTrashShortcut}
-                                onChange={value => setStaged({ multiTrashShortcut: value })}
+                                key={field.key}
+                                label={field.label}
+                                description={field.description}
+                                value={String(staged[field.key] ?? '')}
+                                defaultValue={String(DEFAULT_SETTINGS[field.key] ?? '')}
+                                onChange={(value) => setStaged({ [field.key]: value } as any)}
                             />
-                            <SettingShortcut
-                                label="Mark selected as favorite"
-                                description="Applies the favorite mark to every selected asset"
-                                value={staged.multiFavoriteShortcut}
-                                defaultValue={DEFAULT_SETTINGS.multiFavoriteShortcut}
-                                onChange={value => setStaged({ multiFavoriteShortcut: value })}
-                            />
-                        </div>
-                        <Typography.Text type="secondary" className="gallery-settings-hint">
-                            Space — open/close preview · Backspace — toggle trash (preview advances) · F — toggle favorite ·
-                            {shortcutLabel(staged.multiTrashShortcut)} — mark selected trash · {shortcutLabel(staged.multiFavoriteShortcut)} — mark selected favorite ·
-                            Ctrl/Cmd+click — toggle · Shift+click — range · drag empty space — box select ·
-                            Ctrl+A — select all · Delete — delete · Esc — clear
-                        </Typography.Text>
-                    </SettingsSection>
-                </div>
+                        ))}
+                        <SettingToggle
+                            label="Skip trash when advancing"
+                            description="After marking trash, preview jumps to the next unmarked image"
+                            checked={staged.skipTrashWhenAdvancing}
+                            onChange={checked => setStaged({ skipTrashWhenAdvancing: checked })}
+                        />
+                    </div>
+                    <Typography.Text type="secondary" className="gallery-settings-hint">
+                        Every shortcut above is also available in ComfyUI Settings → GalleryEnhanced → Shortcuts.
+                        Ctrl/Cmd+click, Shift+click and box selection remain fixed gestures.
+                    </Typography.Text>
+                </SettingsSection>
 
                 <SettingsSection title="Files & monitoring">
                     <div className="gallery-setting-grid">
@@ -357,15 +414,6 @@ const GallerySettingsModal = () => {
                             />
                         </label>
                         <label className="gallery-settings-field full">
-                            <span>External editor executable (empty = Send to editor disabled)</span>
-                            <Input
-                                size="small"
-                                value={staged.externalEditor}
-                                onChange={e => setStaged({ externalEditor: e.target.value })}
-                                placeholder="C:\Program Files\Editor\editor.exe"
-                            />
-                        </label>
-                        <label className="gallery-settings-field full">
                             <span>Scan file extensions</span>
                             <Input
                                 size="small"
@@ -374,6 +422,27 @@ const GallerySettingsModal = () => {
                                 placeholder="png, jpg, mp4, wav"
                             />
                         </label>
+                    </div>
+                </SettingsSection>
+
+                <SettingsSection title="Performance">
+                    <div className="gallery-setting-grid single">
+                        <SettingToggle
+                            label="Debug performance"
+                            description="Bootstrap / scan / thumbnail timings"
+                            checked={staged.debugPerf}
+                            onChange={checked => setStaged({ debugPerf: checked })}
+                        />
+                        <Button
+                            size="small"
+                            icon={<LineChartOutlined />}
+                            onClick={() => {
+                                setShowSettings(false);
+                                setShowPerf(true);
+                            }}
+                        >
+                            Open performance report
+                        </Button>
                     </div>
                 </SettingsSection>
             </div>

@@ -4,25 +4,38 @@ All notable changes in **ComfyUI-Gallery-Fork** relative to the upstream
 [PanicTitan/ComfyUI-Gallery](https://github.com/PanicTitan/ComfyUI-Gallery),
 starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
-## Unreleased
+## 2.21.0
 
-- **Selection toolbar:** Favorite and Trash are icon-only and placed first, so
-  the toolbar fits back into one row at normal window widths. The clear-selection
-  close button is pinned to the right edge of the row.
-- **Card marks:** the favorite star moved to the right edge of the first action
-  row; the trash mark stays below it on the second row. Main card actions are
-  left-aligned and reserve space for both right-aligned marks.
+- **Settings layout:** the Navigation section became full-width **Shortcuts**,
+  Performance moved to the bottom, and the program paths live in a **Paths**
+  section. Path fields have native **Browse** buttons with matched control
+  heights.
+- **Theme toggle:** the light/dark switch is duplicated in the gallery top bar
+  for quick access.
+- **Configurable hotkeys:** open gallery, preview, rename, batch rename, trash,
+  favorite, select all, delete, clear selection and Quick edit save/save-as are
+  all rebindable. They are registered in ComfyUI Settings →
+  GalleryEnhanced → Shortcuts as well as the pack dialog, with two-way sync.
+- **ComfyUI settings mirror:** paths, use-system-default switches and shortcuts
+  can be edited from ComfyUI's own Settings dialog; changes patch
+  `user_settings.json` and update the live gallery.
 - **Quick edit:** the card action (and the selection toolbar for one image) opens
-  a crop/rotate/flip editor with an aspect-ratio dropdown (Free, 16:9, 9:16,
-  1:1, 4:3, 3:4, 3:2, 2:3, 21:9, 5:4, 4:5), editable W/H fields, Apply crop,
-  rotate ±90° and flip horizontal/vertical. Operations are baked in order and
-  replayed server-side by the new `/Gallery/image-edit` endpoint, which preserves
-  PNG workflow/prompt metadata. Save (Ctrl+S) overwrites, Save as
-  (Ctrl+Shift+S) writes a new file. **Send to editor** (configured external
-  editor) and **Open in default viewer** are separate actions on cards and
-  on the selection toolbar; the External editor setting disables Send to editor
-  when empty. The non-functional Download button was removed from the selection
-  toolbar.
+  a crop/rotate/flip/resize editor. Crop and Resize are opt-in, mutually
+  exclusive tools sharing editable W/H fields and a swap button. Crop has aspect
+  presets; Resize has resolution presets (including 3840×2160, 2160×1440,
+  1920×1080, 1280×720), resampling modes (Lanczos, Bicubic, Bilinear, Hamming,
+  Box, Nearest), interactive corner/edge handles and Apply resize. Operations are
+  baked in order and replayed server-side by `/Gallery/image-edit`, which
+  preserves PNG workflow/prompt metadata. Save (Ctrl+S) overwrites, Save as
+  (Ctrl+Shift+S) writes a new file.
+- **External programs:** the Settings → Paths section configures a viewer and an
+  editor executable independently, each with a "use system default" switch.
+  Open in default viewer and Send to editor use their own settings.
+- **Preview header:** image previews show resolution, file size and creation date
+  in a separate block to the right of the filename.
+- **Selection toolbar:** Favorite and Trash are icon-only and placed first, the
+  Delete action is icon-only, and the toolbar fits into one row at normal window
+  widths. The clear-selection close button is pinned to the right edge.
 - **Rename hotkeys:** F2 renames the previewed/hovered/single selected asset and
   Shift+F2 opens batch rename.
 - **Rename:** double-click the card title or the preview filename to rename an
