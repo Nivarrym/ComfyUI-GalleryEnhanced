@@ -163,8 +163,8 @@ export interface GalleryContextType {
     setShowRawMetadata: Dispatch<SetStateAction<boolean>>;
     showPerf: boolean;
     setShowPerf: Dispatch<SetStateAction<boolean>>;
-    sortMethod: 'Newest' | 'Oldest' | 'Name ↑' | 'Name ↓';
-    setSortMethod: Dispatch<SetStateAction<'Newest' | 'Oldest' | 'Name ↑' | 'Name ↓'>>;
+    sortMethod: 'Date ↑' | 'Date ↓' | 'Name ↑' | 'Name ↓';
+    setSortMethod: Dispatch<SetStateAction<'Date ↑' | 'Date ↓' | 'Name ↑' | 'Name ↓'>>;
     imageInfoUrl: string | undefined;
     setImageInfoUrl: Dispatch<SetStateAction<string | undefined>>;
     open: boolean;
@@ -282,7 +282,7 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
     const [showRawMetadata, setShowRawMetadata] = useState(false);
     const [showPerf, setShowPerf] = useState(false);
     const [themePreview, setThemePreview] = useState<boolean | null>(null);
-    const [sortMethod, setSortMethod] = useState<'Newest' | 'Oldest' | 'Name ↑' | 'Name ↓'>("Newest");
+    const [sortMethod, setSortMethod] = useState<'Date ↑' | 'Date ↓' | 'Name ↑' | 'Name ↓'>("Date ↓");
     const [pageIndex, setPageIndex] = useState(0);
     const [imageInfoUrl, setImageInfoUrl] = useState<string | undefined>(undefined);
     const [renameAssetUrl, setRenameAssetUrl] = useState<string | undefined>(undefined);
@@ -697,9 +697,9 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
                 return filtered.sort((a, b) => a.name.localeCompare(b.name));
             case 'Name ↓':
                 return filtered.sort((a, b) => b.name.localeCompare(a.name));
-            case 'Newest':
+            case 'Date ↓':
                 return filtered.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-            case 'Oldest':
+            case 'Date ↑':
             default:
                 return filtered.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         }
@@ -736,9 +736,9 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
             filtered.sort((a, b) => (a.name as string).localeCompare(b.name as string));
         } else if (sortMethod === 'Name ↓') {
             filtered.sort((a, b) => (b.name as string).localeCompare(a.name as string));
-        } else if (sortMethod === 'Newest') {
+        } else if (sortMethod === 'Date ↓') {
             filtered.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-        } else if (sortMethod === 'Oldest') {
+        } else if (sortMethod === 'Date ↑') {
             filtered.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         }
         return filtered.map(image => ({ value: image.name as string, label: image.name as string }));

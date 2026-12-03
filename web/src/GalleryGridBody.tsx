@@ -61,7 +61,7 @@ const GalleryGridBody = ({ imagesDetailsList, currentFolder, onInfoClick, onVide
     }, [imagesDetailsList, pageSize, safePageIndex, endlessLimit]);
 
     const sections = useMemo<DateSection[]>(() => {
-        if (!settings.showDateDivider || (sortMethod !== 'Newest' && sortMethod !== 'Oldest')) {
+        if (!settings.showDateDivider || (sortMethod !== 'Date ↓' && sortMethod !== 'Date ↑')) {
             return [{ key: 'all', date: null, items: visibleItems }];
         }
         const grouped: { [date: string]: FileDetails[] } = {};

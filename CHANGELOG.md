@@ -4,6 +4,13 @@ All notable changes in **ComfyUI-Gallery-Fork** relative to the upstream
 [PanicTitan/ComfyUI-Gallery](https://github.com/PanicTitan/ComfyUI-Gallery),
 starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
+## Unreleased
+
+- **Sorting:** Oldest/Newest were replaced by a single **Date** segment that
+  toggles direction like **Name**.
+- **Gallery frame:** a thin, low-contrast border around the gallery dialog keeps
+  it separated from ComfyUI in dark theme.
+
 ## 2.21.0
 
 - **Settings layout:** the Navigation section became full-width **Shortcuts**,

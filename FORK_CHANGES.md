@@ -245,11 +245,10 @@ package, where it is available as `Nivarrym/Utils → Unload Models`.
 
 ### Sorting and settings
 
-- One `Name` sort segment toggles ascending/descending; its arrow icon shows the
-  active direction instead of duplicating two segments.
-- The settings dialog is a compact two-column layout: short switches with labels
-  and descriptions, grouped cards for appearance, performance, navigation,
-  files/monitoring, and source/thumbnails.
+- `Date` and `Name` sort segments each toggle ascending/descending; their arrow
+  icons show the active direction instead of duplicating two segments.
+- The settings dialog uses full-width cards: appearance, paths, shortcuts,
+  files/monitoring, source/thumbnails and performance (last).
 - The theme switch shows a moon icon when dark and a sun icon when light.
 
 ### Dark theme

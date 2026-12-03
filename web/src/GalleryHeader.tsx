@@ -342,8 +342,25 @@ const GalleryHeader = memo(function GalleryHeader() {
                     marginRight: 8
                 }}
                 options={[
-                    { value: 'Newest', label: 'Newest' },
-                    { value: 'Oldest', label: 'Oldest' },
+                    {
+                        value: 'Date',
+                        label: (
+                            <span
+                                className="gallery-sort-name"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setSortMethod(prev => {
+                                        if (prev === 'Date ↑') return 'Date ↓';
+                                        if (prev === 'Date ↓') return 'Date ↑';
+                                        return 'Date ↓';
+                                    });
+                                }}
+                            >
+                                Date
+                                {sortMethod === 'Date ↑' ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
+                            </span>
+                        ),
+                    },
                     {
                         value: 'Name',
                         label: (
@@ -364,7 +381,7 @@ const GalleryHeader = memo(function GalleryHeader() {
                         ),
                     },
                 ]}
-                value={sortMethod === 'Name ↑' || sortMethod === 'Name ↓' ? 'Name' : sortMethod}
+                value={sortMethod === 'Name ↑' || sortMethod === 'Name ↓' ? 'Name' : 'Date'}
                 onChange={value => {
                     if (value === 'Name') {
                         setSortMethod(prev => {
@@ -373,7 +390,11 @@ const GalleryHeader = memo(function GalleryHeader() {
                             return 'Name ↑';
                         });
                     } else {
-                        setSortMethod(value as any);
+                        setSortMethod(prev => {
+                            if (prev === 'Date ↑') return 'Date ↓';
+                            if (prev === 'Date ↓') return 'Date ↑';
+                            return 'Date ↓';
+                        });
                     }
                 }}
             />

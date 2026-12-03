@@ -859,6 +859,13 @@
 /* The antd modal sits outside the wrapper div, so theme the portal via rootClassName. */
 .gallery-modal-root .ant-modal-content {
     padding: 16px;
+    border: 1px solid var(--gallery-border);
+}
+
+/* A slightly brighter hairline keeps the dark dialog from blending into the
+   ComfyUI backdrop without becoming a visible frame. */
+.gallery-modal-root.gallery-theme-dark .ant-modal-content {
+    border-color: rgba(255, 255, 255, 0.14);
 }
 
 .gallery-modal-root .ant-modal-body {

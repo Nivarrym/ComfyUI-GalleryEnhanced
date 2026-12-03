@@ -247,7 +247,7 @@ const GallerySettingsModal = () => {
                         />
                         <SettingToggle
                             label="Hide open button"
-                            description={`Use ${shortcutLabel(staged.openGalleryShortcut)} instead`}
+                            description="Use shortcut configured below instead"
                             checked={staged.hideOpenButton}
                             onChange={checked => setStaged({ hideOpenButton: checked })}
                         />
