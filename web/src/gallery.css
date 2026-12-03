@@ -17,7 +17,7 @@
     --gallery-border-strong: #d9d9d9;
     --gallery-text: rgba(0, 0, 0, 0.88);
     --gallery-text-secondary: rgba(0, 0, 0, 0.55);
-    --gallery-card-bg: #f0f2f5;
+    --gallery-card-bg: #e6e9ee;
     --gallery-hover-bg: rgba(0, 0, 0, 0.06);
     --gallery-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
     --gallery-toolbar-bg: rgba(255, 255, 255, 0.96);
@@ -143,6 +143,30 @@
     box-shadow: var(--gallery-shadow);
 }
 
+/* In dark theme a dark drop shadow disappears into the backdrop; use a soft
+   light halo instead so the hovered card is obvious. Inner shading is untouched. */
+.gallery-theme.gallery-theme-dark .image-card:hover {
+    box-shadow: 0 10px 34px rgba(255, 255, 255, 0.18);
+}
+
+/* Hover shading separates the action strip and the footer from tall media. */
+.gallery-card-shades {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    background:
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.4) 16%, rgba(0, 0, 0, 0.16) 32%, transparent 44%),
+        linear-gradient(to top, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.38) 18%, transparent 38%);
+}
+
+.image-card:hover .gallery-card-shades,
+.image-card:focus-within .gallery-card-shades {
+    opacity: 1;
+}
+
 .image-card.gallery-card-selected {
     box-shadow: var(--gallery-shadow);
 }
@@ -197,10 +221,11 @@
 }
 
 .gallery-card-marks .ant-btn {
-    background: rgba(0, 0, 0, 0.55);
-    border-color: transparent;
+    background: rgba(5, 7, 10, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     color: #fff;
-    backdrop-filter: blur(4px);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(6px);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.12s ease;
@@ -244,10 +269,11 @@
 }
 
 .gallery-card-actions .ant-btn {
-    background: rgba(0, 0, 0, 0.55);
-    border-color: transparent;
+    background: rgba(5, 7, 10, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     color: #fff;
-    backdrop-filter: blur(4px);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(6px);
 }
 
 .gallery-card-actions .ant-btn:hover {
@@ -297,6 +323,16 @@
     margin: 0 !important;
     color: #fff !important;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Keep the metadata action square regardless of how long the asset name is. */
+.gallery-card-meta {
+    flex: 0 0 32px;
+    width: 32px;
+    min-width: 32px;
+    padding: 0;
 }
 
 .gallery-card-play {

@@ -10,6 +10,11 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
   toggles direction like **Name**.
 - **Gallery frame:** a thin, low-contrast border around the gallery dialog keeps
   it separated from ComfyUI in dark theme.
+- **Cards:** light-theme cards use a slightly darker surface; hovering adds
+  deeper, taller top/bottom shading, action buttons get a near-opaque backdrop
+  with a hairline border for contrast, and the Metadata button stays square
+  regardless of title length. In dark theme the hovered card uses a light outer
+  halo instead of a dark drop shadow.
 
 ## 2.21.0
 

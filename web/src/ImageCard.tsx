@@ -543,6 +543,8 @@ const ImageCard = memo(function ImageCard({
                 />
             </>}
 
+            <div className="gallery-card-shades" aria-hidden="true" />
+
             <div
                 className="gallery-card-actions"
                 onClick={(event) => { event.stopPropagation(); event.preventDefault(); }}
@@ -733,6 +735,7 @@ const ImageCard = memo(function ImageCard({
                 </Typography.Text>
                 <Tooltip title="Metadata">
                     <Button
+                        className="gallery-card-meta"
                         color="cyan"
                         variant="filled"
                         icon={<InfoCircleOutlined />}
