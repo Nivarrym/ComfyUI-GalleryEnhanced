@@ -16,7 +16,7 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
   regardless of title length. In dark theme the hovered card uses a soft,
   half-strength light halo with a tighter, vertically even radius, and date
   sections have more vertical breathing room so the halo is not clipped by
-  dividers.
+  dividers. The light-theme hover shadow gets the same even, tightened shape.
 
 ## 2.21.0
 
