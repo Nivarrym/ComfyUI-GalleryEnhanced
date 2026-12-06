@@ -8,6 +8,16 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
 - **Sorting:** Oldest/Newest were replaced by a single **Date** segment that
   toggles direction like **Name**.
+- **Transparency pattern:** independent toggles: the header button controls card
+  thumbnails, the selection-toolbar button controls the full preview. A
+  configurable diagonal, checkerboard or grid pattern is painted behind
+  transparent pixels; with the preview pattern off, clicking a transparent
+  pixel of the preview closes it like the backdrop.
+- **Preview zoom:** a separate bottom-left micro-panel in the image preview has
+  − / + buttons, an editable percentage and 25% presets; the wheel and
+  double-click also update the same percentage.
+- **Clipboard:** Ctrl/Cmd+C copies a single selected image to the system
+  clipboard as PNG, unless text is selected or an input has focus.
 - **Header order:** the filter dropdown now precedes the thumbnail-size slider,
   the quick-delete-trashed button sits left of the search field, the
   sibling/subfolder toggles sit left of Settings, and the performance report and

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Image, Spin } from 'antd';
+import { Image, Spin, Button, InputNumber, Select } from 'antd';
 import { useGalleryContext } from './GalleryContext';
 import { MetadataView } from './MetadataView';
 import type { FileDetails } from './types';
@@ -11,6 +11,16 @@ import SelectionToolbar from './SelectionToolbar';
 import GalleryGridBody from './GalleryGridBody';
 import { BASE_Z_INDEX, ComfyAppApi } from './ComfyAppApi';
 import { galleryThemeClass } from './theme';
+
+const PREVIEW_ZOOM_MIN = 5;
+const PREVIEW_ZOOM_MAX = 1600;
+const PREVIEW_ZOOM_PRESETS = [
+    ...Array.from({ length: 16 }, (_, index) => 25 * (index + 1)),
+    500, 600, 800, 1000,
+];
+
+const clampPreviewZoom = (value: number) =>
+    Math.max(PREVIEW_ZOOM_MIN, Math.min(PREVIEW_ZOOM_MAX, Math.round(value)));
 
 const GalleryImageGrid = () => {
     const {
@@ -43,6 +53,7 @@ const GalleryImageGrid = () => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [previewOpen, setPreviewOpen] = useState(false);
     const [previewCurrent, setPreviewCurrent] = useState<number | undefined>(undefined);
+    const [previewZoom, setPreviewZoom] = useState(100);
     const [previewInfo, setPreviewInfo] = useState<{
         resolution?: string;
         size?: string;
@@ -148,12 +159,77 @@ const GalleryImageGrid = () => {
         e.nativeEvent.stopImmediatePropagation();
     }, []);
 
+    const closePreview = useCallback(() => {
+        document.querySelector<HTMLElement>(
+            '.ant-image-preview-operations-wrapper .ant-image-preview-close',
+        )?.click();
+    }, []);
+
+    useEffect(() => {
+        if (!previewOpen) setPreviewZoom(100);
+    }, [previewOpen]);
+
+    const changePreviewZoom = useCallback((value: number | null) => {
+        if (value === null || Number.isNaN(value)) return;
+        setPreviewZoom(clampPreviewZoom(value));
+    }, []);
+
+    // With the transparency pattern hidden, a click on a fully transparent
+    // pixel of the preview image behaves like clicking the backdrop and closes
+    // the preview. Opaque pixels keep the normal preview behavior.
+    const handlePreviewImageClick = useCallback((event: React.MouseEvent<HTMLImageElement>) => {
+        if (settings.showPreviewTransparencyPattern) return;
+        const target = event.currentTarget;
+        if (!target.naturalWidth || !target.naturalHeight) return;
+        const rect = target.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const x = Math.floor(((event.clientX - rect.left) / rect.width) * target.naturalWidth);
+        const y = Math.floor(((event.clientY - rect.top) / rect.height) * target.naturalHeight);
+        if (x < 0 || y < 0 || x >= target.naturalWidth || y >= target.naturalHeight) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = 1;
+        canvas.height = 1;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return;
+        context.drawImage(target, x, y, 1, 1, 0, 0, 1, 1);
+        const alpha = context.getImageData(0, 0, 1, 1).data[3];
+        if (alpha < 16) closePreview();
+    }, [closePreview, settings.showPreviewTransparencyPattern]);
+
     const customImageRender = useCallback((originalNode: React.ReactElement, info: { current: number }) => {
         const image = previewableImages[info.current];
         if (!image) return originalNode;
         if (image.type === 'image') {
+            const showPattern = settings.showPreviewTransparencyPattern;
+            const baseStyle = (originalNode.props as { style?: React.CSSProperties }).style ?? {};
+            const baseTransform = baseStyle.transform ? `${baseStyle.transform} ` : '';
+            const previewNode = React.cloneElement(
+                originalNode as React.ReactElement<{
+                    style?: React.CSSProperties;
+                    onClick?: React.MouseEventHandler<HTMLImageElement>;
+                    onWheel?: React.WheelEventHandler<HTMLImageElement>;
+                    onDoubleClick?: React.MouseEventHandler<HTMLImageElement>;
+                }>,
+                {
+                    ...(showPattern ? {} : { onClick: handlePreviewImageClick }),
+                    onWheel: (event: React.WheelEvent<HTMLImageElement>) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        changePreviewZoom(previewZoom + (event.deltaY < 0 ? 25 : -25));
+                    },
+                    onDoubleClick: (event: React.MouseEvent<HTMLImageElement>) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        changePreviewZoom(previewZoom === 100 ? 200 : 100);
+                    },
+                    style: {
+                        ...baseStyle,
+                        transform: `${baseTransform}scale(${previewZoom / 100})`,
+                    },
+                },
+            );
             return (
-                <div className="gallery-preview-image-shell">
+                <div className={`gallery-preview-image-shell ${galleryThemeClass(settings.darkMode)}${showPattern ? ` gallery-pattern-${settings.transparencyPattern}` : ''}`}>
                     <div className="gallery-preview-header">
                         <div
                             className="gallery-preview-filename"
@@ -170,7 +246,7 @@ const GalleryImageGrid = () => {
                             <div className="gallery-preview-meta">{previewMetaText}</div>
                         )}
                     </div>
-                    {originalNode}
+                    {previewNode}
                 </div>
             );
         }
@@ -228,7 +304,7 @@ const GalleryImageGrid = () => {
             );
         }
         return originalNode;
-    }, [previewableImages, previewMetaText, settings.autoPlayVideos, stopPropagation, setRenameAssetUrl]);
+    }, [previewableImages, previewMetaText, previewZoom, changePreviewZoom, settings.autoPlayVideos, settings.showPreviewTransparencyPattern, settings.transparencyPattern, handlePreviewImageClick, stopPropagation, setRenameAssetUrl]);
 
     const imageOnChange = useCallback((current: number) => {
         const image = previewableImages[current];
@@ -360,6 +436,7 @@ const GalleryImageGrid = () => {
                 items={imagesUrlsLists}
                 preview={{
                     current: previewCurrent,
+                    rootClassName: galleryThemeClass(settings.darkMode),
                     onChange: imageOnChange,
                     imageRender: customImageRender,
                     toolbarRender: () => previewingVideo != undefined ? null : undefined,
@@ -388,6 +465,58 @@ const GalleryImageGrid = () => {
                         height: marquee.height,
                     }}
                 />
+            )}
+
+            {previewOpen && !previewingVideo && previewAssetUrl && createPortal(
+                <div
+                    className={`gallery-preview-zoom-panel ${galleryThemeClass(settings.darkMode)}`}
+                    style={{ zIndex: 2147483000 }}
+                    onPointerDown={stopPropagation}
+                    onMouseDown={stopPropagation}
+                    onClick={stopPropagation}
+                >
+                    <Button
+                        size="small"
+                        onClick={() => changePreviewZoom(previewZoom - 25)}
+                        disabled={previewZoom <= PREVIEW_ZOOM_MIN}
+                        aria-label="Zoom out"
+                    >
+                        −
+                    </Button>
+                    <InputNumber
+                        size="small"
+                        min={PREVIEW_ZOOM_MIN}
+                        max={PREVIEW_ZOOM_MAX}
+                        step={25}
+                        value={previewZoom}
+                        formatter={(value) => `${value ?? ''}%`}
+                        parser={(value) => Number(String(value ?? '').replace('%', ''))}
+                        onChange={changePreviewZoom}
+                        style={{ width: 88 }}
+                        aria-label="Preview zoom percentage"
+                    />
+                    <Button
+                        size="small"
+                        onClick={() => changePreviewZoom(previewZoom + 25)}
+                        disabled={previewZoom >= PREVIEW_ZOOM_MAX}
+                        aria-label="Zoom in"
+                    >
+                        +
+                    </Button>
+                    <Select
+                        size="small"
+                        value={PREVIEW_ZOOM_PRESETS.includes(previewZoom) ? previewZoom : undefined}
+                        placeholder="Preset"
+                        onChange={changePreviewZoom}
+                        options={PREVIEW_ZOOM_PRESETS.map((value) => ({
+                            value,
+                            label: `${value}%`,
+                        }))}
+                        style={{ width: 96 }}
+                        aria-label="Zoom preset"
+                    />
+                </div>,
+                document.body,
             )}
 
             <SelectionToolbar overlay={previewOpen && previewMode === 'selection'} />

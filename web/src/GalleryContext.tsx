@@ -4,6 +4,7 @@ import useSize from 'ahooks/lib/useSize';
 import useRequest from 'ahooks/lib/useRequest/src/useRequest';
 import { useEventListener, useLocalStorageState } from 'ahooks';
 import type { AutoCompleteProps } from 'antd/es/auto-complete';
+import { message as staticMessage } from 'antd';
 import type { DeleteResult } from './ComfyAppApi';
 import { ComfyAppApi, OPEN_BUTTON_ID } from './ComfyAppApi';
 import type { FileDetails, FilesTree, AssetTagState } from './types';
@@ -14,8 +15,7 @@ import { syncToComfySettings } from './comfySettings';
 import { findAssetLocation } from './renameUtils';
 import { perfMark, perfMeasure, setPerfEnabled } from './perf';
 
-export type PageMode = 'endless' | 20 | 40 | 60 | 100 | 200;
-export type PreviewMode = 'selection' | 'plain' | null;
+export type PageMode = 'endless' | 20 | 40 | 60 | 100 | 200;export type PreviewMode = 'selection' | 'plain' | null;
 export type AssetFilter = 'none' | 'favorite' | 'trash';
 
 export interface SettingsState {
@@ -57,6 +57,9 @@ export interface SettingsState {
     viewerPath: string;
     useSystemViewer: boolean;
     useSystemEditor: boolean;
+    showCardTransparencyPattern: boolean;
+    showPreviewTransparencyPattern: boolean;
+    transparencyPattern: 'diagonal' | 'checkerboard' | 'grid';
     thumbSize: number;
     sidebarWidth: number;
     pageMode: PageMode;
@@ -99,6 +102,9 @@ export const DEFAULT_SETTINGS: SettingsState = {
     viewerPath: '',
     useSystemViewer: true,
     useSystemEditor: false,
+    showCardTransparencyPattern: false,
+    showPreviewTransparencyPattern: false,
+    transparencyPattern: 'diagonal',
     thumbSize: 350,
     sidebarWidth: 320,
     pageMode: 'endless',
@@ -272,6 +278,31 @@ function monitorKey(settings: SettingsState): string {    return JSON.stringify(
         settings.scanExtensions,
         settings.deduplicateSymlinks,
     ]);
+}
+
+/** Convert any browser-decodable image blob to PNG for the clipboard. */
+async function toPngBlob(blob: Blob): Promise<Blob> {
+    if (blob.type === 'image/png') return blob;
+    const url = URL.createObjectURL(blob);
+    try {
+        const image = new Image();
+        await new Promise<void>((resolve, reject) => {
+            image.onload = () => resolve();
+            image.onerror = () => reject(new Error('Could not decode the image'));
+            image.src = url;
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not create a drawing context');
+        context.drawImage(image, 0, 0);
+        const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (!png) throw new Error('Could not encode the image as PNG');
+        return png;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
 }
 
 export function GalleryProvider({ children }: { children: React.ReactNode }) {
@@ -1027,6 +1058,38 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         // Another dialog (settings, confirmation or the metadata overlay) owns
         // the keyboard while it is open.
         const overlayOwnsKeyboard = () => anotherModalOpen() || !!document.querySelector('.gallery-info-overlay');
+        // Ctrl/Cmd+C copies a single selected image as a real clipboard image.
+        // Never steal the shortcut while text is selected or an input is focused.
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyC') {
+            const textSelection = window.getSelection()?.toString() ?? '';
+            if (textSelection.length > 0) return;
+            if (overlayOwnsKeyboard()) return;
+            const asset = selectedImages.length === 1
+                ? imagesDetailsList.find((item) => item.url === selectedImages[0])
+                : undefined;
+            if (!asset || asset.type !== 'image') return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            void (async () => {
+                try {
+                    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+                        staticMessage.error('This browser cannot copy images to the clipboard');
+                        return;
+                    }
+                    const response = await fetch(assetUrl(asset));
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const png = await toPngBlob(await response.blob());
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+                    staticMessage.success('Image copied to clipboard');
+                } catch (error) {
+                    staticMessage.error(
+                        error instanceof Error ? error.message : 'Could not copy the image',
+                    );
+                }
+            })();
+            return;
+        }
         // Configurable rename shortcuts: batch rename runs first so its chord
         // does not fall through to the single-asset rename.
         if (!event.repeat && matchesShortcut(event, mergedSettings.batchRenameShortcut)) {

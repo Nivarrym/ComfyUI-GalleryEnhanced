@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Flex, AutoComplete, Button, DatePicker, Modal, Segmented, Select, Tag, Tooltip, Typography } from 'antd';
-import { BugOutlined, CloseSquareFilled, DoubleLeftOutlined, DoubleRightOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, DeleteOutlined, FolderOpenOutlined, ApartmentOutlined, SunOutlined, MoonOutlined } from '@ant-design/icons';
+import { BugOutlined, CloseSquareFilled, DoubleLeftOutlined, DoubleRightOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, DeleteOutlined, FolderOpenOutlined, ApartmentOutlined, SunOutlined, MoonOutlined, BgColorsOutlined } from '@ant-design/icons';
 import type { Dayjs } from 'dayjs';
 import { useGalleryContext, type AssetFilter, type PageMode } from './GalleryContext';
 import { useDebounce, useCountDown } from 'ahooks';
@@ -380,6 +380,19 @@ const GalleryHeader = memo(function GalleryHeader() {
                     }
                 }}
             />
+            <Tooltip title={settings.showCardTransparencyPattern ? 'Hide card transparency pattern' : 'Show card transparency pattern'}>
+                <Button
+                    size={"middle"}
+                    type={settings.showCardTransparencyPattern ? 'primary' : 'default'}
+                    icon={<BgColorsOutlined />}
+                    onClick={() => setSettings({
+                        ...settings,
+                        showCardTransparencyPattern: !settings.showCardTransparencyPattern,
+                    })}
+                    aria-label={settings.showCardTransparencyPattern ? 'Hide card transparency pattern' : 'Show card transparency pattern'}
+                    aria-pressed={settings.showCardTransparencyPattern}
+                />
+            </Tooltip>
             <Tooltip title="Performance report">
                 <Button
                     size={"middle"}

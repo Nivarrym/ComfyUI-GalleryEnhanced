@@ -14,6 +14,7 @@ import FormOutlined from '@ant-design/icons/lib/icons/FormOutlined';
 import EditOutlined from '@ant-design/icons/lib/icons/EditOutlined';
 import ScissorOutlined from '@ant-design/icons/lib/icons/ScissorOutlined';
 import EyeOutlined from '@ant-design/icons/lib/icons/EyeOutlined';
+import BgColorsOutlined from '@ant-design/icons/lib/icons/BgColorsOutlined';
 import { BASE_Z_INDEX, ComfyAppApi } from './ComfyAppApi';
 import { useGalleryContext } from './GalleryContext';
 import { addGalleryImagesToGraph, galleryImagesFromSelection } from './GalleryGraph';
@@ -35,6 +36,7 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
         clearSelection,
         deleteAssets,
         settings,
+        setSettings,
         effectiveDarkMode,
         setOpen,
         isAssetTrashed,
@@ -253,6 +255,19 @@ const SelectionToolbar = ({ overlay = false }: { overlay?: boolean }) => {
                 >
                     Compare
                 </Button>
+            </Tooltip>
+            <Tooltip title={settings.showPreviewTransparencyPattern ? 'Hide preview transparency pattern' : 'Show preview transparency pattern'}>
+                <Button
+                    size="small"
+                    type={settings.showPreviewTransparencyPattern ? 'primary' : 'default'}
+                    icon={<BgColorsOutlined />}
+                    onClick={() => setSettings({
+                        ...settings,
+                        showPreviewTransparencyPattern: !settings.showPreviewTransparencyPattern,
+                    })}
+                    aria-label={settings.showPreviewTransparencyPattern ? 'Hide preview transparency pattern' : 'Show preview transparency pattern'}
+                    aria-pressed={settings.showPreviewTransparencyPattern}
+                />
             </Tooltip>
             <Tooltip title="Delete selected assets">
                 <Button

@@ -233,6 +233,19 @@ const GallerySettingsModal = () => {
                             checked={staged.showDateDivider}
                             onChange={checked => setStaged({ showDateDivider: checked })}
                         />
+                        <label className="gallery-settings-field full">
+                            <span>Transparency pattern</span>
+                            <Select
+                                size="small"
+                                value={staged.transparencyPattern}
+                                onChange={value => setStaged({ transparencyPattern: value })}
+                                options={[
+                                    { value: 'diagonal', label: 'Diagonal stripes' },
+                                    { value: 'checkerboard', label: 'Checkerboard' },
+                                    { value: 'grid', label: 'Grid' },
+                                ]}
+                            />
+                        </label>
                         <SettingToggle
                             label="Videos on hover"
                             description="Play looped previews"

@@ -22,6 +22,8 @@
     --gallery-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
     --gallery-toolbar-bg: rgba(255, 255, 255, 0.96);
     --gallery-scroll-thumb: rgba(0, 0, 0, 0.28);
+    --gallery-pattern-a: #dce1e7;
+    --gallery-pattern-b: #f7f9fb;
 }
 
 .gallery-theme.gallery-theme-dark {
@@ -38,6 +40,8 @@
     --gallery-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
     --gallery-toolbar-bg: rgba(31, 31, 31, 0.96);
     --gallery-scroll-thumb: rgba(255, 255, 255, 0.26);
+    --gallery-pattern-a: #252525;
+    --gallery-pattern-b: #383838;
 }
 
 .gallery-theme ::-webkit-scrollbar {
@@ -471,6 +475,37 @@
     object-fit: contain;
 }
 
+/* Optional transparency aid: the pattern paints behind alpha pixels of card
+   thumbnails and the full-size preview. */
+.gallery-pattern-diagonal .ant-image-img,
+.gallery-pattern-diagonal .ant-image-preview-img {
+    background-color: var(--gallery-pattern-b);
+    background-image: repeating-linear-gradient(
+        45deg,
+        var(--gallery-pattern-a) 0 6px,
+        transparent 6px 12px
+    );
+}
+
+.gallery-pattern-checkerboard .ant-image-img,
+.gallery-pattern-checkerboard .ant-image-preview-img {
+    background: conic-gradient(
+        var(--gallery-pattern-a) 25%,
+        var(--gallery-pattern-b) 0 50%,
+        var(--gallery-pattern-a) 0 75%,
+        var(--gallery-pattern-b) 0
+    ) 0 0 / 16px 16px;
+}
+
+.gallery-pattern-grid .ant-image-img,
+.gallery-pattern-grid .ant-image-preview-img {
+    background-color: var(--gallery-pattern-b);
+    background-image:
+        linear-gradient(var(--gallery-pattern-a) 1px, transparent 1px),
+        linear-gradient(90deg, var(--gallery-pattern-a) 1px, transparent 1px);
+    background-size: 12px 12px;
+}
+
 .gallery-preview-meta {
     max-width: 40vw;
     overflow: hidden;
@@ -495,6 +530,33 @@
 
 .ant-image-preview-root .gallery-preview-image-shell .ant-image-preview-img {
     pointer-events: auto;
+}
+
+.gallery-preview-zoom-panel {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 2147483000;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: var(--gallery-toolbar-bg);
+    border: 1px solid var(--gallery-border-strong);
+    box-shadow: var(--gallery-shadow);
+    backdrop-filter: blur(10px);
+    color: var(--gallery-text);
+}
+
+.gallery-preview-zoom-panel .ant-btn {
+    min-width: 24px;
+}
+
+/* The floating zoom panel replaces Ant's relative zoom buttons. */
+.gallery-theme .ant-image-preview-operations-operation-zoomIn,
+.gallery-theme .ant-image-preview-operations-operation-zoomOut {
+    display: none;
 }
 
 /* Info view is a normal fixed overlay so it can be closed/reopened reliably. */

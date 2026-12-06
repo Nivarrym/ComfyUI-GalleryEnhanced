@@ -445,7 +445,7 @@ const ImageCard = memo(function ImageCard({
 
     return (<>
         <div
-            className={`image-card${selected ? ' gallery-card-selected' : ''}${trash ? ' gallery-card-trash' : ''}`}
+            className={`image-card${selected ? ' gallery-card-selected' : ''}${trash ? ' gallery-card-trash' : ''}${settings.showCardTransparencyPattern ? ` gallery-pattern-${settings.transparencyPattern}` : ''}`}
             data-asset-url={image.url}
             ref={dragRef}
             style={{
