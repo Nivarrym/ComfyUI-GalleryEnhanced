@@ -4,8 +4,9 @@
 
 **Nivarrym**
 
-This repository is a personal fork of ComfyUI Gallery, maintained as
-`ComfyUI-Gallery-Fork`.
+This repository is a personal fork of ComfyUI Gallery by
+PanicTitan, fork maintained as
+`ComfyUI-Gallery-Enhanced`.
 
 ## Upstream
 
