@@ -4,7 +4,7 @@ All notable changes in **ComfyUI-Gallery-Fork** relative to the upstream
 [PanicTitan/ComfyUI-Gallery](https://github.com/PanicTitan/ComfyUI-Gallery),
 starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
-## Unreleased
+## 2.22.0
 
 - **Sorting:** Oldest/Newest were replaced by a single **Date** segment that
   toggles direction like **Name**.
@@ -12,10 +12,26 @@ starting from upstream **2.7.1**. Maintained by **Nivarrym**.
   thumbnails, the selection-toolbar button controls the full preview. A
   configurable diagonal, checkerboard or grid pattern is painted behind
   transparent pixels; with the preview pattern off, clicking a transparent
-  pixel of the preview closes it like the backdrop.
+  pixel of the preview closes it like the backdrop. **T** toggles the pattern
+  for the active context (preview while open, cards otherwise).
 - **Preview zoom:** a separate bottom-left micro-panel in the image preview has
-  − / + buttons, an editable percentage and 25% presets; the wheel and
-  double-click also update the same percentage.
+  − / + buttons and one editable combobox that serves as both the current
+  percentage and the 25% preset dropdown; wheel and double-click update the same
+  value. Ctrl+wheel anchors zoom to the cursor, while Shift+wheel triples the
+  continuous wheel step. A center button resets the pan offset without changing
+  the zoom level. Wheel zoom is continuous at 10% per usual notch (30% with
+  Shift), so trackpad and smooth-wheel input do not feel stepped. A reset button
+  returns directly to 100%, and fit-width / fit-height buttons scale the image to
+  the corresponding viewport dimension. A default-fit button restores the
+  comfortable initial view: large images shrink to the viewport, while small
+  images keep their native size (images under 100 px are enlarged to at least
+  100 px). The enlarged image can be dragged with the cursor; panning is clamped
+  so its edges cannot leave the viewport.
+- **Performance:** card thumbnails are now requested only near the viewport
+  instead of for every mounted card, per-card button backdrop blur was removed,
+  and image panning paints through requestAnimationFrame without re-rendering
+  the whole preview on every mouse move. Endless mode now appends 40-card pages
+  from a bottom sentinel instead of mounting the whole folder at once.
 - **Clipboard:** Ctrl/Cmd+C copies a single selected image to the system
   clipboard as PNG, unless text is selected or an input has focus.
 - **Header order:** the filter dropdown now precedes the thumbnail-size slider,

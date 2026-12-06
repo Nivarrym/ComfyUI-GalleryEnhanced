@@ -172,6 +172,15 @@ export const COMFY_GALLERY_SETTINGS: ComfyGallerySetting[] = [
         tooltip: 'Open the Save as field in the Quick edit dialog.',
         defaultValue: 'Ctrl+Shift+KeyS',
     },
+    {
+        id: 'GalleryEnhanced.Shortcuts.Transparency',
+        key: 'transparencyShortcut',
+        type: 'text',
+        category: CATEGORY_SHORTCUTS,
+        name: 'Toggle transparency pattern',
+        tooltip: 'Toggle the card pattern in the grid, or the preview pattern while the preview is open.',
+        defaultValue: 'KeyT',
+    },
 ];
 
 export function buildComfyGallerySettings(

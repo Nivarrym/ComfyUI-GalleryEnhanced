@@ -235,7 +235,6 @@
     border: 1px solid rgba(255, 255, 255, 0.18);
     color: #fff;
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.38);
-    backdrop-filter: blur(6px);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.12s ease;
@@ -283,7 +282,6 @@
     border: 1px solid rgba(255, 255, 255, 0.18);
     color: #fff;
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.38);
-    backdrop-filter: blur(6px);
 }
 
 .gallery-card-actions .ant-btn:hover {
@@ -551,6 +549,29 @@
 
 .gallery-preview-zoom-panel .ant-btn {
     min-width: 24px;
+}
+
+.gallery-preview-zoom-field {
+    position: relative;
+    width: 112px;
+}
+
+.gallery-preview-zoom-field .ant-select {
+    width: 100%;
+}
+
+.gallery-preview-zoom-field .ant-select-selector {
+    padding-right: 22px !important;
+}
+
+.gallery-preview-zoom-caret {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--gallery-text-secondary);
+    font-size: 11px;
 }
 
 /* The floating zoom panel replaces Ant's relative zoom buttons. */

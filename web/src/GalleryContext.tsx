@@ -50,6 +50,7 @@ export interface SettingsState {
     clearSelectionShortcut: string;
     saveShortcut: string;
     saveAsShortcut: string;
+    transparencyShortcut: string;
     showSiblingFolders: boolean;
     showChildFolders: boolean;
     /** Executable used by "Send to editor"; empty means the OS default app. */
@@ -96,6 +97,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
     clearSelectionShortcut: 'Escape',
     saveShortcut: 'Ctrl+KeyS',
     saveAsShortcut: 'Ctrl+Shift+KeyS',
+    transparencyShortcut: 'KeyT',
     showSiblingFolders: false,
     showChildFolders: false,
     externalEditor: '',
@@ -1058,6 +1060,20 @@ export function GalleryProvider({ children }: { children: React.ReactNode }) {
         // Another dialog (settings, confirmation or the metadata overlay) owns
         // the keyboard while it is open.
         const overlayOwnsKeyboard = () => anotherModalOpen() || !!document.querySelector('.gallery-info-overlay');
+        if (!event.repeat && matchesShortcut(event, mergedSettings.transparencyShortcut)) {
+            if (overlayOwnsKeyboard()) return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            const key = previewRootOpen()
+                ? 'showPreviewTransparencyPattern'
+                : 'showCardTransparencyPattern';
+            saveSettings({
+                ...settingsRef.current,
+                [key]: !settingsRef.current[key],
+            });
+            return;
+        }
         // Ctrl/Cmd+C copies a single selected image as a real clipboard image.
         // Never steal the shortcut while text is selected or an input is focused.
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyC') {

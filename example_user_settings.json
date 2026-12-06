@@ -33,6 +33,7 @@
     "clearSelectionShortcut": null,
     "saveShortcut": null,
     "saveAsShortcut": null,
+    "transparencyShortcut": null,
     "showSiblingFolders": null,
     "showChildFolders": null,
     "externalEditor": null,

@@ -129,12 +129,33 @@ const ImageCard = memo(function ImageCard({
     const [dragging, setDragging] = useState(false);
     const [videoPlaying, setVideoPlaying] = useState(false);
     const [videoMuted, setVideoMuted] = useState(true);
+    const [thumbVisible, setThumbVisible] = useState(false);
+
+    // Only enqueue thumbnails for cards near the viewport. Without this the
+    // whole folder is requested as soon as it is mounted, which keeps the
+    // server's Pillow workers busy long after opening a large gallery.
+    useEffect(() => {
+        const node = dragRef.current;
+        if (!node) return;
+        if (typeof IntersectionObserver === 'undefined') {
+            setThumbVisible(true);
+            return;
+        }
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                setThumbVisible(true);
+                observer.disconnect();
+            }
+        }, { root: null, rootMargin: '600px' });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
     const [videoHovered, setVideoHovered] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [openingWorkflow, setOpeningWorkflow] = useState(false);
     const [nearViewport, setNearViewport] = useState(false);
     const thumbEnabled = image.type === 'image' && nearViewport;
-    const { src: thumbnailSrc, state: thumbnailState } = useThumbnail(image, GRID_THUMBNAIL_WIDTH, thumbEnabled);
+    const { src: thumbnailSrc, state: thumbnailState } = useThumbnail(image, GRID_THUMBNAIL_WIDTH, thumbEnabled && thumbVisible);
     const originalSrc = assetUrl(image);
     const selected = selectedSet.has(image.url);
 

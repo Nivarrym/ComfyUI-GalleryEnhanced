@@ -131,6 +131,7 @@ const SHORTCUT_FIELDS: Array<{
     { key: 'multiFavoriteShortcut', label: 'Mark selected as favorite', description: 'Applies the favorite mark to every selected asset' },
     { key: 'saveShortcut', label: 'Quick edit: save', description: 'Saves the edited image in place' },
     { key: 'saveAsShortcut', label: 'Quick edit: save as', description: 'Opens the Save as field' },
+    { key: 'transparencyShortcut', label: 'Toggle transparency pattern', description: 'Cards in the grid, preview while it is open' },
 ];
 
 const GallerySettingsModal = () => {

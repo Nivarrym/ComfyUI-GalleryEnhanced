@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Empty, Spin } from 'antd';
 import ImageCard from './ImageCard';
 import { useGalleryContext } from './GalleryContext';
 import type { FileDetails } from './types';
 import { perfMeasure } from './perf';
 
-const ENDLESS_INITIAL = 40;
 const ENDLESS_STEP = 40;
 
 interface GalleryGridBodyProps {
@@ -48,17 +47,21 @@ const GalleryGridBody = ({ imagesDetailsList, currentFolder, onInfoClick, onVide
         setPreviewAssetUrl,
     } = useGalleryContext();
     const scrollRef = useRef<HTMLDivElement>(null);
-    const [endlessLimit, setEndlessLimit] = useState(ENDLESS_INITIAL);
+    const sentinelRef = useRef<HTMLDivElement>(null);
+    const endlessLoadingRef = useRef(false);
+    const [endlessPages, setEndlessPages] = useState(1);
 
     const pageSize = pageMode === 'endless' ? null : pageMode;
     const pageCount = pageSize ? Math.max(1, Math.ceil(imagesDetailsList.length / pageSize)) : 1;
     const safePageIndex = Math.min(pageIndex, pageCount - 1);
+    const endlessPagesCount = Math.max(1, Math.ceil(imagesDetailsList.length / ENDLESS_STEP));
+    const hasMoreEndless = pageMode === 'endless' && endlessPages < endlessPagesCount;
     const visibleItems = useMemo(() => {
         if (pageSize) {
             return imagesDetailsList.slice(safePageIndex * pageSize, (safePageIndex + 1) * pageSize);
         }
-        return imagesDetailsList.slice(0, Math.min(endlessLimit, imagesDetailsList.length));
-    }, [imagesDetailsList, pageSize, safePageIndex, endlessLimit]);
+        return imagesDetailsList.slice(0, Math.min(endlessPages * ENDLESS_STEP, imagesDetailsList.length));
+    }, [imagesDetailsList, pageSize, safePageIndex, endlessPages]);
 
     const sections = useMemo<DateSection[]>(() => {
         if (!settings.showDateDivider || (sortMethod !== 'Date ↓' && sortMethod !== 'Date ↑')) {
@@ -74,9 +77,38 @@ const GalleryGridBody = ({ imagesDetailsList, currentFolder, onInfoClick, onVide
     }, [visibleItems, settings.showDateDivider, sortMethod]);
 
     useEffect(() => {
-        setEndlessLimit(ENDLESS_INITIAL);
+        endlessLoadingRef.current = false;
+        setEndlessPages(1);
         scrollRef.current?.scrollTo({ top: 0 });
     }, [currentFolder, pageMode, pageIndex]);
+
+    const loadNextEndlessPage = useCallback(() => {
+        if (endlessLoadingRef.current || !hasMoreEndless) return;
+        endlessLoadingRef.current = true;
+        setEndlessPages((pages) => Math.min(endlessPagesCount, pages + 1));
+        window.requestAnimationFrame(() => {
+            endlessLoadingRef.current = false;
+        });
+    }, [endlessPagesCount, hasMoreEndless]);
+
+    // The bottom sentinel loads the next page slightly before it scrolls into
+    // view. The new observer after each page also catches the case where the
+    // viewport is tall enough to show the next sentinel immediately.
+    useEffect(() => {
+        if (pageMode !== 'endless' || !hasMoreEndless) return;
+        const root = scrollRef.current;
+        const sentinel = sentinelRef.current;
+        if (!root || !sentinel) return;
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) loadNextEndlessPage();
+        }, { root, rootMargin: '800px 0px' });
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [endlessPages, hasMoreEndless, loadNextEndlessPage, pageMode]);
+
+    useEffect(() => {
+        setEndlessPages((pages) => Math.min(pages, endlessPagesCount));
+    }, [endlessPagesCount]);
 
     useEffect(() => {
         if (loading || dataRevision === 0) return;
@@ -85,15 +117,6 @@ const GalleryGridBody = ({ imagesDetailsList, currentFolder, onInfoClick, onVide
         });
         return () => window.cancelAnimationFrame(frame);
     }, [loading, dataRevision]);
-
-    const handleScroll = () => {
-        if (pageMode !== 'endless') return;
-        const element = scrollRef.current;
-        if (!element) return;
-        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 500) {
-            setEndlessLimit((limit) => Math.min(imagesDetailsList.length, limit + ENDLESS_STEP));
-        }
-    };
 
     const thumbSize = Math.min(600, Math.max(160, settings.thumbSize ?? 350));
     const cardHeight = Math.round(thumbSize * (450 / 350));
@@ -109,7 +132,7 @@ const GalleryGridBody = ({ imagesDetailsList, currentFolder, onInfoClick, onVide
                 ['--gallery-card-height' as string]: `${cardHeight}px`,
             } as React.CSSProperties}
         >
-            <div className="gallery-scroll" ref={scrollRef} onScroll={handleScroll}>
+            <div className="gallery-scroll" ref={scrollRef}>
                 {imagesDetailsList.length === 0 ? (
                     <Empty
                         style={{
@@ -155,8 +178,8 @@ const GalleryGridBody = ({ imagesDetailsList, currentFolder, onInfoClick, onVide
                                 </div>
                             </section>
                         ))}
-                        {pageMode === 'endless' && endlessLimit < imagesDetailsList.length && (
-                            <div className="gallery-endless-more">
+                        {hasMoreEndless && (
+                            <div className="gallery-endless-more" ref={sentinelRef}>
                                 <Spin size="small" />
                             </div>
                         )}
