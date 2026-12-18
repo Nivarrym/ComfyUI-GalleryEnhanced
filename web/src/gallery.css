@@ -143,6 +143,15 @@
     transition: box-shadow 0.15s ease, transform 0.15s ease;
 }
 
+.image-card .gallery-card-media {
+    cursor: pointer;
+}
+
+.image-card.gallery-card-dragging,
+.image-card.gallery-card-dragging .gallery-card-media {
+    cursor: grab !important;
+}
+
 .image-card:hover {
     box-shadow: var(--gallery-shadow);
 }
@@ -333,6 +342,8 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
     flex: 1 1 auto;
     min-width: 0;
+    cursor: text;
+    user-select: text;
 }
 
 /* Keep the metadata action square regardless of how long the asset name is. */
@@ -379,21 +390,30 @@
     z-index: 40;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 7px 38px 7px 10px;
+    gap: 4px;
+    padding: 6px 34px 6px 8px;
     border-radius: 12px;
     background: var(--gallery-toolbar-bg);
     border: 1px solid var(--gallery-border-strong);
     box-shadow: var(--gallery-shadow);
     backdrop-filter: blur(10px);
     max-width: calc(100% - 32px);
-    flex-wrap: wrap;
-    justify-content: center;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+.gallery-selection-toolbar::-webkit-scrollbar {
+    display: none;
 }
 
 /* Compact labels so the full action set fits in one row at normal widths. */
 .gallery-selection-toolbar .ant-btn {
     font-size: 12px;
+    padding-inline: 6px;
+    flex: 0 0 auto;
 }
 
 .gallery-selection-toolbar .gallery-selection-count {
@@ -528,6 +548,128 @@
 
 .ant-image-preview-root .gallery-preview-image-shell .ant-image-preview-img {
     pointer-events: auto;
+}
+
+.gallery-video-player {
+    position: relative;
+    width: min(80vw, 1600px);
+    height: 80vh;
+    max-width: 90vw;
+    max-height: 85vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    border-radius: 10px;
+    overflow: hidden;
+    pointer-events: auto;
+}
+
+.gallery-video-player:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+}
+
+.gallery-info-overlay .gallery-video-player {
+    width: 420px;
+    height: 300px;
+    max-width: 80vw;
+    max-height: 60vh;
+}
+
+.gallery-video-player video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+    cursor: pointer;
+}
+
+.gallery-video-controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 18px 14px 10px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.45) 55%, transparent);
+    color: #fff;
+    font-size: 12px;
+}
+
+.gallery-video-controls .ant-btn {
+    color: #fff;
+    flex: 0 0 auto;
+}
+
+.gallery-video-controls .ant-btn:hover {
+    color: #fff !important;
+    background: rgba(255, 255, 255, 0.16) !important;
+}
+
+.gallery-video-controls .anticon {
+    font-size: 18px;
+}
+
+.gallery-video-time {
+    min-width: 88px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.92;
+    white-space: nowrap;
+}
+
+.gallery-video-progress,
+.gallery-video-volume {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.35);
+    cursor: pointer;
+}
+
+.gallery-video-progress {
+    flex: 1;
+    min-width: 80px;
+    background: linear-gradient(
+        to right,
+        #1890ff 0,
+        #1890ff var(--gallery-progress, 0%),
+        rgba(255, 255, 255, 0.35) var(--gallery-progress, 0%),
+        rgba(255, 255, 255, 0.35) 100%
+    );
+}
+
+.gallery-video-volume {
+    width: 70px;
+    accent-color: #1890ff;
+}
+
+.gallery-video-progress::-webkit-slider-thumb,
+.gallery-video-volume::-webkit-slider-thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #1890ff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.gallery-video-progress::-moz-range-thumb,
+.gallery-video-volume::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #1890ff;
 }
 
 .gallery-preview-zoom-panel {

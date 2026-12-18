@@ -383,11 +383,19 @@ export const ComfyAppApi = {
         if (!response.ok) throw new Error(`settings patch HTTP ${response.status}`);
         return response.json();
     },
-    browseExecutable: async (kind: 'viewer' | 'editor'): Promise<{ ok: boolean; path?: string; error?: string }> => {
+    browseExecutable: async (kind: 'viewer' | 'editor' | 'videoEditor' | 'modelEditor'): Promise<{ ok: boolean; path?: string; error?: string }> => {
         const response = await app.api.fetchApi("/Gallery/browse-executable", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ kind })
+        });
+        return response.json();
+    },
+    clearPreviewCache: async (scope: 'video' | 'all'): Promise<{ ok: boolean; error?: string }> => {
+        const response = await app.api.fetchApi("/Gallery/cache/clear", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ scope })
         });
         return response.json();
     },

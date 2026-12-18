@@ -4,6 +4,39 @@ All notable changes in **ComfyUI-Gallery-Fork** relative to the upstream
 [PanicTitan/ComfyUI-Gallery](https://github.com/PanicTitan/ComfyUI-Gallery),
 starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
+## 2.23.0
+
+- **Card cursor:** the pointing-hand cursor appears only over the media area
+  that opens the preview (inside the actual video frame, not its letterbox
+  bars); empty card areas use the normal cursor, the filename keeps the text
+  caret, and the grab hand appears only while dragging a card onto a sidebar
+  folder.
+- **Card click zones:** in the grid only a click on the media itself opens the
+  large preview. Empty top/bottom areas select the card; the footer selects the
+  card, allows text selection in the filename, renames on double-click and
+  keeps the metadata button. Card action buttons keep working as before.
+- **Selection toolbar:** the multi-select action bar never wraps onto a second
+  row when the folder sidebar opens; it stays on one line and scrolls
+  horizontally when the available width is too small.
+- **Editors:** Gallery Settings → Paths now has separate video and 3D editor
+  settings (`videoEditor`, `model3dEditor`, each with a system-default toggle
+  and Browse button); Send to editor picks the editor by asset type.
+- **Video metadata:** video and audio metadata is read from the container
+  (resolution, duration, codecs, FPS, audio, bitrate and any embedded
+  `prompt`/`workflow` tags). The info view now shows the metadata card for
+  videos, raw metadata opens for videos, and the card/info workflow buttons
+  reconstruct an embedded video workflow in a new ComfyUI workflow tab.
+- **Cache controls:** Gallery Settings → Cache has buttons to clear all
+  transcoded video previews (MP4 + posters) or all preview caches including
+  image thumbnails and browser-held thumbnail objects.
+
+- **Video preview:** browser-incompatible videos (e.g. ProRes MOV) are
+  transcoded on demand to cached H.264/AAC MP4 via ffmpeg; video cards use a
+  cached JPEG poster and hover playback, and the full preview uses a styled
+  gallery player (play/pause, seek, volume, fullscreen) instead of native
+  controls. The player starts muted and loops. Native MP4/WebM files bypass the
+  transcode endpoint and are played directly.
+
 ## 2.22.0
 
 - **Sorting:** Oldest/Newest were replaced by a single **Date** segment that

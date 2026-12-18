@@ -74,6 +74,20 @@ export function parseComfyMetadata(metadata: Metadata): Record<string, string> {
     result["Resolution"] = fileinfo.resolution || '';
     result["File Size"] = fileinfo.size || '';
     result["Date Created"] = fileinfo.date || '';
+    const technical: Array<[string, string]> = [
+        ['container', 'Container'],
+        ['duration', 'Duration'],
+        ['video_codec', 'Video Codec'],
+        ['frame_rate', 'Frame Rate'],
+        ['audio', 'Audio'],
+        ['bitrate', 'Bitrate'],
+    ];
+    for (const [key, label] of technical) {
+        const value = (metadata as Record<string, any>)[key];
+        if (value !== undefined && value !== null && value !== '') {
+            result[label] = String(value);
+        }
+    }
 
     // Start with all fields null
     let fields: MetadataFields = {

@@ -6,6 +6,7 @@ import { shortcutFromEvent, shortcutLabel } from './hotkeys';
 import { useSetState } from 'ahooks';
 import { useEffect, useState } from 'react';
 import { BASE_Z_INDEX, ComfyAppApi } from './ComfyAppApi';
+import { clearThumbnailCache } from './thumbnails';
 import {
     GithubOutlined,
     LineChartOutlined,
@@ -136,12 +137,46 @@ const SHORTCUT_FIELDS: Array<{
 
 const GallerySettingsModal = () => {
     const { showSettings, setShowSettings, settings, setSettings, setShowPerf, effectiveDarkMode, setThemePreview } = useGalleryContext();
-    const { message } = App.useApp();
+    const { message, modal } = App.useApp();
     // Staged (unsaved) settings
     const [staged, setStaged] = useSetState<SettingsState>(settings);
     const [extInput, setExtInput] = useState("");
+    const [clearingCache, setClearingCache] = useState<'video' | 'all' | null>(null);
 
-    const browseFor = async (kind: 'viewer' | 'editor') => {
+    const clearPreviewCache = async (scope: 'video' | 'all') => {
+        setClearingCache(scope);
+        try {
+            const result = await ComfyAppApi.clearPreviewCache(scope);
+            if (!result.ok) {
+                message.error(result.error || 'Could not clear the preview cache');
+                return;
+            }
+            if (scope === 'all') clearThumbnailCache();
+            message.success(
+                scope === 'video'
+                    ? 'Transcoded video previews cleared'
+                    : 'All preview caches cleared',
+            );
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : 'Could not clear the preview cache');
+        } finally {
+            setClearingCache(null);
+        }
+    };
+
+    const confirmClearCache = (scope: 'video' | 'all') => {
+        modal.confirm({
+            title: scope === 'video' ? 'Clear video previews?' : 'Clear all preview caches?',
+            content: scope === 'video'
+                ? 'Cached transcoded videos and their posters will be regenerated on demand.'
+                : 'Cached image thumbnails, videos and video posters will be regenerated on demand.',
+            okText: 'Clear',
+            okButtonProps: { danger: true },
+            onOk: () => clearPreviewCache(scope),
+        });
+    };
+
+    const browseFor = async (kind: 'viewer' | 'editor' | 'videoEditor' | 'modelEditor') => {
         try {
             const result = await ComfyAppApi.browseExecutable(kind);
             if (!result.ok) {
@@ -149,9 +184,14 @@ const GallerySettingsModal = () => {
                 return;
             }
             if (result.path) {
-                setStaged({
-                    [kind === 'viewer' ? 'viewerPath' : 'externalEditor']: result.path,
-                } as any);
+                const field = kind === 'viewer'
+                    ? 'viewerPath'
+                    : kind === 'videoEditor'
+                        ? 'videoEditor'
+                        : kind === 'modelEditor'
+                            ? 'model3dEditor'
+                            : 'externalEditor';
+                setStaged({ [field]: result.path } as any);
             }
         } catch (error) {
             message.error(error instanceof Error ? error.message : 'Could not open the file picker');
@@ -268,6 +308,40 @@ const GallerySettingsModal = () => {
                     </div>
                 </SettingsSection>
 
+                <SettingsSection title="Cache">
+                    <div className="gallery-setting-grid single">
+                        <div className="gallery-setting-toggle">
+                            <div className="gallery-setting-text">
+                                <span className="gallery-setting-label">Video previews</span>
+                                <span className="gallery-setting-desc">Transcoded MP4 files and JPEG posters</span>
+                            </div>
+                            <Button
+                                size="small"
+                                loading={clearingCache === 'video'}
+                                disabled={clearingCache !== null}
+                                onClick={() => confirmClearCache('video')}
+                            >
+                                Clear video previews
+                            </Button>
+                        </div>
+                        <div className="gallery-setting-toggle">
+                            <div className="gallery-setting-text">
+                                <span className="gallery-setting-label">All preview caches</span>
+                                <span className="gallery-setting-desc">Image thumbnails, videos and video posters</span>
+                            </div>
+                            <Button
+                                size="small"
+                                danger
+                                loading={clearingCache === 'all'}
+                                disabled={clearingCache !== null}
+                                onClick={() => confirmClearCache('all')}
+                            >
+                                Clear all previews
+                            </Button>
+                        </div>
+                    </div>
+                </SettingsSection>
+
                 <SettingsSection title="Paths">
                     <div className="gallery-setting-grid single">
                         <SettingToggle
@@ -315,6 +389,56 @@ const GallerySettingsModal = () => {
                                     size="small"
                                     disabled={staged.useSystemEditor}
                                     onClick={() => void browseFor('editor')}
+                                >
+                                    Browse
+                                </Button>
+                            </div>
+                        </label>
+                        <SettingToggle
+                            label="Use system default video editor"
+                            description="Send to editor uses the OS association for video files"
+                            checked={staged.useSystemVideoEditor}
+                            onChange={checked => setStaged({ useSystemVideoEditor: checked })}
+                        />
+                        <label className="gallery-settings-field full">
+                            <span>Video editor executable path</span>
+                            <div className="gallery-setting-path">
+                                <Input
+                                    size="small"
+                                    value={staged.videoEditor}
+                                    disabled={staged.useSystemVideoEditor}
+                                    onChange={e => setStaged({ videoEditor: e.target.value })}
+                                    placeholder="C:\Program Files\VideoEditor\editor.exe"
+                                />
+                                <Button
+                                    size="small"
+                                    disabled={staged.useSystemVideoEditor}
+                                    onClick={() => void browseFor('videoEditor')}
+                                >
+                                    Browse
+                                </Button>
+                            </div>
+                        </label>
+                        <SettingToggle
+                            label="Use system default 3D editor"
+                            description="Send to editor uses the OS association for 3D files"
+                            checked={staged.useSystemModel3dEditor}
+                            onChange={checked => setStaged({ useSystemModel3dEditor: checked })}
+                        />
+                        <label className="gallery-settings-field full">
+                            <span>3D editor executable path</span>
+                            <div className="gallery-setting-path">
+                                <Input
+                                    size="small"
+                                    value={staged.model3dEditor}
+                                    disabled={staged.useSystemModel3dEditor}
+                                    onChange={e => setStaged({ model3dEditor: e.target.value })}
+                                    placeholder="C:\Program Files\Blender\blender.exe"
+                                />
+                                <Button
+                                    size="small"
+                                    disabled={staged.useSystemModel3dEditor}
+                                    onClick={() => void browseFor('modelEditor')}
                                 >
                                     Browse
                                 </Button>

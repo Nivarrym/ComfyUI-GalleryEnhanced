@@ -23,17 +23,32 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { DeleteResult } from './ComfyAppApi';
 import type { PreviewMode, SettingsState, SelectionModifiers } from './GalleryContext';
 import { ComfyAppApi } from './ComfyAppApi';
-import { assetUrl } from './assetUrls';
+import { assetUrl, isNativeVideo, videoPlaybackUrl, videoPosterUrl } from './assetUrls';
 import { use3DThumbnail } from './GlobalModelRenderer';
 import { GRID_THUMBNAIL_WIDTH, useThumbnail } from './thumbnails';
 import { useGalleryContext } from './GalleryContext';
+import { openWorkflowInNewTab } from './openSourceWorkflow';
 import { shortcutLabel } from './hotkeys';
 import { addGalleryImagesToGraph, replaceSelectedGalleryNodes } from './GalleryGraph';
 import { openMaskEditor } from './GalleryMask';
 
 const TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-const ImageCard3DThumbnail = ({ image, onClick }: { image: FileDetails, onClick: () => void }) => {
+/** Whether viewport coordinates hit the letterboxed picture, not its bars. */
+const isInsideVideoFrame = (clientX: number, clientY: number, video: HTMLVideoElement): boolean => {
+    if (!video.videoWidth || !video.videoHeight) return true;
+    const rect = video.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const scale = Math.min(rect.width / video.videoWidth, rect.height / video.videoHeight);
+    const width = video.videoWidth * scale;
+    const height = video.videoHeight * scale;
+    const left = rect.left + (rect.width - width) / 2;
+    const top = rect.top + (rect.height - height) / 2;
+    return clientX >= left && clientX <= left + width
+        && clientY >= top && clientY <= top + height;
+};
+
+const ImageCard3DThumbnail = ({ image, onClick, className }: { image: FileDetails, onClick: () => void, className?: string }) => {
     const typeMatch = image.url.match(/\.([^.]+)$/);
     const type = typeMatch ? typeMatch[1].toLowerCase() : '';
     const thumbnail = use3DThumbnail(assetUrl(image), type);
@@ -42,13 +57,13 @@ const ImageCard3DThumbnail = ({ image, onClick }: { image: FileDetails, onClick:
         return (
             <>
                 <img
+                    className={className}
                     style={{
                         objectFit: "cover",
                         maxWidth: 'var(--gallery-card-width, 350px)',
                         width: '100%',
                         height: '100%',
                         userSelect: 'none',
-                        cursor: 'pointer',
                     }}
                     src={thumbnail}
                     onClick={onClick}
@@ -67,7 +82,8 @@ const ImageCard3DThumbnail = ({ image, onClick }: { image: FileDetails, onClick:
 
     return (
         <div
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'var(--gallery-card-bg)', cursor: 'pointer' }}
+            className={className}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'var(--gallery-card-bg)' }}
             onClick={onClick}
         >
             <div style={{ fontSize: '64px', color: 'var(--gallery-accent)', marginBottom: '24px', fontWeight: 'bold' }}>3D</div>
@@ -129,34 +145,15 @@ const ImageCard = memo(function ImageCard({
     const [dragging, setDragging] = useState(false);
     const [videoPlaying, setVideoPlaying] = useState(false);
     const [videoMuted, setVideoMuted] = useState(true);
-    const [thumbVisible, setThumbVisible] = useState(false);
-
-    // Only enqueue thumbnails for cards near the viewport. Without this the
-    // whole folder is requested as soon as it is mounted, which keeps the
-    // server's Pillow workers busy long after opening a large gallery.
-    useEffect(() => {
-        const node = dragRef.current;
-        if (!node) return;
-        if (typeof IntersectionObserver === 'undefined') {
-            setThumbVisible(true);
-            return;
-        }
-        const observer = new IntersectionObserver((entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-                setThumbVisible(true);
-                observer.disconnect();
-            }
-        }, { root: null, rootMargin: '600px' });
-        observer.observe(node);
-        return () => observer.disconnect();
-    }, []);
     const [videoHovered, setVideoHovered] = useState(false);
+    const [videoArmed, setVideoArmed] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [openingWorkflow, setOpeningWorkflow] = useState(false);
     const [nearViewport, setNearViewport] = useState(false);
     const thumbEnabled = image.type === 'image' && nearViewport;
-    const { src: thumbnailSrc, state: thumbnailState } = useThumbnail(image, GRID_THUMBNAIL_WIDTH, thumbEnabled && thumbVisible);
+    const { src: thumbnailSrc, state: thumbnailState } = useThumbnail(image, GRID_THUMBNAIL_WIDTH, thumbEnabled);
     const originalSrc = assetUrl(image);
+    const nativeVideo = image.type === 'media' && isNativeVideo(image);
     const selected = selectedSet.has(image.url);
 
     // Load the asset only when it is on screen plus roughly two rows above and
@@ -207,6 +204,7 @@ const ImageCard = memo(function ImageCard({
         setHoveredAssetUrl(image.url);
         if (image.type !== 'media') return;
         setVideoHovered(true);
+        setVideoArmed(true);
         const video = videoRef.current;
         if (!video) return;
         const muted = !event.shiftKey;
@@ -275,9 +273,25 @@ const ImageCard = memo(function ImageCard({
         }, 0);
     };
 
-    const handleCardClick = () => {
+    const handleCardClick = (event: React.MouseEvent<HTMLDivElement>) => {
         if (suppressPreviewClickRef.current) {
             suppressPreviewClickRef.current = false;
+            return;
+        }
+        const target = event.target as HTMLElement;
+        const mediaTarget = target.closest('.gallery-card-media');
+        // A <video> element fills the whole card even when object-fit leaves
+        // letterbox bars. Only clicks on the rendered picture open the preview.
+        const isVideoLetterbox = mediaTarget instanceof HTMLVideoElement
+            && !isInsideVideoFrame(event.clientX, event.clientY, mediaTarget);
+        // Empty top/bottom areas only select the card. Opening the preview is
+        // reserved for a click on the media itself; footer/actions handle
+        // their own clicks.
+        if (!mediaTarget || isVideoLetterbox) {
+            selectImage(image.url, {
+                ctrl: event.ctrlKey || event.metaKey,
+                shift: event.shiftKey,
+            });
             return;
         }
         if (image.type === 'image') {
@@ -365,43 +379,10 @@ const ImageCard = memo(function ImageCard({
                 : await ComfyAppApi.fetchMetadata(image.url);
             const rawWorkflow = (metadata as any)?.workflow;
             if (!rawWorkflow) {
-                message.error('This image has no embedded workflow metadata');
+                message.error('This asset has no embedded workflow metadata');
                 return;
             }
-            const workflow = typeof rawWorkflow === 'string'
-                ? JSON.parse(rawWorkflow)
-                : rawWorkflow;
-
-            const app = (window as any).comfyAPI?.app?.app ?? (window as any).app;
-            const manager = app?.extensionManager?.workflow;
-            if (!manager || typeof manager.createTemporary !== 'function'
-                || typeof manager.openWorkflow !== 'function') {
-                message.error('The ComfyUI workflow tab API is unavailable');
-                return;
-            }
-
-            const baseName = image.name.replace(/\.[^.]+$/, '') || 'gallery';
-            const tab = manager.createTemporary(`Source - ${baseName}.json`, workflow);
-            // createTemporary only stores the JSON. Force the workflow object to
-            // parse it into an activeState; otherwise openWorkflow can fall back
-            // to the currently active graph.
-            tab.content = JSON.stringify(workflow);
-            tab.originalContent = tab.content;
-            await tab.load({ force: true });
-            if (!tab.activeState) {
-                throw new Error('The workflow could not be parsed');
-            }
-            const state = tab.activeState;
-            await manager.openWorkflow(tab);
-            // The workflow store's openWorkflow only switches the active tab;
-            // load the parsed state into the canvas explicitly.
-            if (typeof app.loadGraphData === 'function') {
-                await app.loadGraphData(state, true, true, tab, {
-                    checkForRerouteMigration: false,
-                    deferWarnings: true,
-                    skipAssetScans: false,
-                });
-            }
+            await openWorkflowInNewTab(image.name, rawWorkflow);
             setOpen(false);
         } catch (error) {
             message.error(`Could not open workflow: ${String(error)}`);
@@ -466,7 +447,7 @@ const ImageCard = memo(function ImageCard({
 
     return (<>
         <div
-            className={`image-card${selected ? ' gallery-card-selected' : ''}${trash ? ' gallery-card-trash' : ''}${settings.showCardTransparencyPattern ? ` gallery-pattern-${settings.transparencyPattern}` : ''}`}
+            className={`image-card${selected ? ' gallery-card-selected' : ''}${trash ? ' gallery-card-trash' : ''}${dragging ? ' gallery-card-dragging' : ''}${settings.showCardTransparencyPattern ? ` gallery-pattern-${settings.transparencyPattern}` : ''}`}
             data-asset-url={image.url}
             ref={dragRef}
             style={{
@@ -481,7 +462,7 @@ const ImageCard = memo(function ImageCard({
                 justifyContent: "center",
                 alignItems: "center",
                 position: "relative",
-                cursor: 'grab',
+                cursor: dragging ? 'grab' : 'default',
             }}
             onClickCapture={handleClickCapture}
             onClick={handleCardClick}
@@ -492,6 +473,7 @@ const ImageCard = memo(function ImageCard({
                 {showThumbPlaceholder && <div className="gallery-thumb-placeholder" />}
                 <Image
                     id={image.url}
+                    className="gallery-card-media"
                     style={{
                         objectFit: "cover",
                         position: "relative",
@@ -500,7 +482,6 @@ const ImageCard = memo(function ImageCard({
                             ? { maxHeight: 'var(--gallery-card-height, 450px)', width: 'auto', maxWidth: '100%' }
                             : { maxWidth: 'var(--gallery-card-width, 350px)', width: '100%', height: 'auto' }),
                         userSelect: 'none',
-                        cursor: 'grab',
                     }}
                     src={imageSrc}
                     loading="lazy"
@@ -513,7 +494,8 @@ const ImageCard = memo(function ImageCard({
                 />
             </>) : image.type === "audio" ? (<>
                 <div
-                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', cursor: 'pointer' }}
+                    className="gallery-card-media"
+                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}
                     onClick={openPreview}
                 >
                     <SoundOutlined style={{ fontSize: '64px', color: 'var(--gallery-accent)', marginBottom: '24px' }} />
@@ -529,25 +511,54 @@ const ImageCard = memo(function ImageCard({
                     />
                 </div>
             </>) : image.type === "3d" ? (
-                <ImageCard3DThumbnail image={image as any} onClick={openPreview} />
+                <ImageCard3DThumbnail image={image as any} onClick={openPreview} className="gallery-card-media" />
             ) : <>
                 <video
                     ref={videoRef}
+                    className="gallery-card-media"
                     style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'contain',
                         ...(settings.videoThumbFit === 'height'
                             ? { maxHeight: 'var(--gallery-card-height, 450px)' }
                             : { maxWidth: 'var(--gallery-card-width, 350px)' }),
-                        cursor: "pointer",
+                        cursor: "default",
                         zIndex: 1,
                     }}
-                    src={nearViewport ? originalSrc : undefined}
+                    src={nearViewport && (nativeVideo || videoArmed) ? videoPlaybackUrl(image) : undefined}
+                    poster={nearViewport && !nativeVideo ? videoPosterUrl(image, 600) : undefined}
                     loop
                     muted={videoMuted}
                     playsInline
-                    preload="metadata"
+                    preload={nativeVideo ? 'auto' : 'metadata'}
                     onPlaying={() => setVideoPlaying(true)}
                     onPause={() => setVideoPlaying(false)}
-                    onClick={() => {
+                    onMouseMove={(event) => {
+                        if (dragging) return;
+                        const next = isInsideVideoFrame(event.clientX, event.clientY, event.currentTarget)
+                            ? 'pointer'
+                            : 'default';
+                        if (event.currentTarget.style.cursor !== next) {
+                            event.currentTarget.style.cursor = next;
+                        }
+                    }}
+                    onMouseLeave={(event) => {
+                        event.currentTarget.style.cursor = 'default';
+                    }}
+                    onLoadedData={() => {
+                        const video = videoRef.current;
+                        if (video && videoHovered && settings.autoPlayVideos) {
+                            video.muted = true;
+                            video.loop = true;
+                            video.play().catch(() => { });
+                        }
+                    }}
+                    onClick={(event) => {
+                        if (!isInsideVideoFrame(event.clientX, event.clientY, event.currentTarget)) {
+                            return;
+                        }
+                        event.stopPropagation();
                         onVideoClick(image.name);
                         openHiddenPreview();
                     }}
@@ -583,7 +594,7 @@ const ImageCard = memo(function ImageCard({
                             aria-label={`Preview ${image.name} without selecting`}
                         />
                     </Tooltip>
-                    {image.type === 'image' && (
+                    {(image.type === 'image' || image.type === 'media') && (
                         <Tooltip title="Open the source workflow in a new workflow tab">
                             <Button
                                 className="gallery-card-action"
@@ -731,7 +742,17 @@ const ImageCard = memo(function ImageCard({
                 </Tooltip>
             </div>
 
-            <div className="gallery-card-footer">
+            <div
+                className="gallery-card-footer"
+                onClick={(event) => {
+                    event.stopPropagation();
+                    selectImage(image.url, {
+                        ctrl: event.ctrlKey || event.metaKey,
+                        shift: event.shiftKey,
+                    });
+                }}
+                onMouseDown={(event) => event.stopPropagation()}
+            >
                 <Typography.Text
                     strong
                     className="gallery-card-title"

@@ -53,11 +53,15 @@ def get_metadata(full_path: str) -> Tuple[Dict[str, Any], bool]:
             return cached, True
 
     # Imported lazily so this module stays importable without Pillow until used.
-    from .metadata_extractor import buildMetadata
+    from .metadata_extractor import buildMetadata, buildVideoMetadata
     from . import gallery_perf
 
+    extension = os.path.splitext(real_path)[1].lower()
     with gallery_perf.timer("metadata", file=os.path.basename(real_path)):
-        _img, _prompt, metadata = buildMetadata(real_path)
+        if extension in {".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi", ".wav", ".mp3", ".m4a", ".flac", ".aac", ".ogg", ".opus"}:
+            _img, _prompt, metadata = buildVideoMetadata(real_path)
+        else:
+            _img, _prompt, metadata = buildMetadata(real_path)
     metadata = metadata if isinstance(metadata, dict) else {}
 
     with _lock:

@@ -10,10 +10,11 @@ import { useGalleryContext } from './GalleryContext';
 import { MetadataView } from './MetadataView';
 import type { FileDetails } from './types';
 import { ModelViewer } from './ModelViewer';
-import { assetUrl } from './assetUrls';
+import { assetUrl, isNativeVideo, videoPlaybackUrl, videoPosterUrl } from './assetUrls';
 import { useBoxSelection } from './useBoxSelection';
 import SelectionToolbar from './SelectionToolbar';
 import GalleryGridBody from './GalleryGridBody';
+import GalleryVideoPlayer from './GalleryVideoPlayer';
 import { BASE_Z_INDEX, ComfyAppApi } from './ComfyAppApi';
 import { galleryThemeClass } from './theme';
 
@@ -483,12 +484,7 @@ const GalleryImageGrid = () => {
                         src={assetUrl(image)}
                         autoPlay={true}
                         controls={true}
-                        preload="none"
-                        ref={el => {
-                            if (el && !settings.autoPlayVideos) {
-                                el.pause(); el.currentTime = 0;
-                            }
-                        }}
+                        preload="metadata"
                     />
                 </div>
             );
@@ -506,21 +502,10 @@ const GalleryImageGrid = () => {
         }
         if (image.type === 'media') {
             return (
-                <video
+                <GalleryVideoPlayer
                     key={image.name}
-                    style={{
-                        maxWidth: "fit-content", width: "80%",
-                        maxHeight: "fit-content", height: "80%"
-                    }}
-                    src={assetUrl(image)}
-                    autoPlay={true}
-                    controls={true}
-                    preload="none"
-                    ref={el => {
-                        if (el && !settings.autoPlayVideos) {
-                            el.pause(); el.currentTime = 0;
-                        }
-                    }}
+                    src={videoPlaybackUrl(image)}
+                    poster={isNativeVideo(image) ? undefined : videoPosterUrl(image, 1200)}
                 />
             );
         }

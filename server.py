@@ -22,6 +22,7 @@ from . import gallery_perf
 from . import metadata_service
 from . import scan_service
 from . import thumbnail_service
+from . import video_preview_service
 
 # Add ComfyUI root to sys.path HERE
 comfy_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -911,15 +912,26 @@ async def open_asset_in_editor(request):
         data = await request.json()
         resolved = _resolve_action_asset(data.get("image_path") if isinstance(data, dict) else None)
         settings = load_settings()
-        use_system = bool(settings.get("useSystemEditor", False))
-        editor = str(settings.get("externalEditor") or "").strip()
+        extension = os.path.splitext(resolved.path)[1].lower()
+        if extension in {".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi"}:
+            use_system = bool(settings.get("useSystemVideoEditor", False))
+            editor = str(settings.get("videoEditor") or "").strip()
+            missing_message = "Configure the video editor executable in Gallery settings"
+        elif extension in {".obj", ".glb", ".gltf", ".fbx", ".stl", ".usd", ".usdz"}:
+            use_system = bool(settings.get("useSystemModel3dEditor", False))
+            editor = str(settings.get("model3dEditor") or "").strip()
+            missing_message = "Configure the 3D editor executable in Gallery settings"
+        else:
+            use_system = bool(settings.get("useSystemEditor", False))
+            editor = str(settings.get("externalEditor") or "").strip()
+            missing_message = "Configure the external editor executable in Gallery settings"
         if use_system:
             await asyncio.to_thread(_open_with_default_app, resolved.path)
         elif editor:
             await asyncio.to_thread(_open_with_editor, resolved.path, editor)
         else:
             return web.json_response(
-                {"ok": False, "error": "Configure the external editor executable in Gallery settings"},
+                {"ok": False, "error": missing_message},
                 status=400,
             )
         return web.json_response({"ok": True})
@@ -957,14 +969,19 @@ async def browse_executable(request):
     try:
         data = await request.json()
         kind = str(data.get("kind") or "viewer")
-        if kind not in {"viewer", "editor"}:
+        if kind not in {"viewer", "editor", "videoEditor", "modelEditor"}:
             return web.json_response({"ok": False, "error": "Invalid program kind"}, status=400)
         if os.name != "nt":
             return web.json_response(
                 {"ok": False, "error": "Native browse is only supported on Windows"},
                 status=501,
             )
-        title = "Select viewer executable" if kind == "viewer" else "Select editor executable"
+        title = {
+            "viewer": "Select viewer executable",
+            "editor": "Select editor executable",
+            "videoEditor": "Select video editor executable",
+            "modelEditor": "Select 3D editor executable",
+        }[kind]
         script = (
             "$ErrorActionPreference = 'Stop'; "
             "Add-Type -AssemblyName System.Windows.Forms; "
@@ -990,6 +1007,72 @@ async def browse_executable(request):
         return web.json_response({"ok": True, "path": path})
     except Exception as e:
         gallery_log(f"Error browsing for an executable: {e}")
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@PromptServer.instance.routes.get("/Gallery/video-preview")
+async def get_video_preview(request):
+    """Transcode a browser-incompatible video (e.g. ProRes MOV) to cached MP4."""
+    try:
+        resolved = _resolve_action_asset(request.query.get("path"))
+        path = await asyncio.to_thread(
+            video_preview_service.ensure_preview, resolved.path
+        )
+        return web.FileResponse(
+            path,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+    except gallery_paths.GalleryPathError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+    except video_preview_service.VideoPreviewError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+    except Exception as e:
+        gallery_log(f"Error generating video preview: {e}")
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@PromptServer.instance.routes.get("/Gallery/video-poster")
+async def get_video_poster(request):
+    try:
+        resolved = _resolve_action_asset(request.query.get("path"))
+        try:
+            width = int(request.query.get("w", "600"))
+        except (TypeError, ValueError):
+            width = 600
+        path = await asyncio.to_thread(
+            video_preview_service.ensure_poster, resolved.path, width
+        )
+        return web.FileResponse(
+            path,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+    except gallery_paths.GalleryPathError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+    except video_preview_service.VideoPreviewError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=e.status)
+    except Exception as e:
+        gallery_log(f"Error generating video poster: {e}")
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+@PromptServer.instance.routes.post("/Gallery/cache/clear")
+async def clear_gallery_cache(request):
+    """Clear cached previews. scope: video | thumbnails | all."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    scope = str(body.get("scope", "all")) if isinstance(body, dict) else "all"
+    if scope not in {"video", "thumbnails", "all"}:
+        return web.json_response({"ok": False, "error": "Invalid cache scope"}, status=400)
+    try:
+        if scope in {"video", "all"}:
+            await asyncio.to_thread(video_preview_service.clear_all)
+        if scope in {"thumbnails", "all"}:
+            await asyncio.to_thread(thumbnail_service.clear_all)
+        return web.json_response({"ok": True, "scope": scope})
+    except Exception as e:
+        gallery_log(f"Error clearing gallery cache: {e}")
         return web.json_response({"ok": False, "error": str(e)}, status=500)
 
 

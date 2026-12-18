@@ -58,6 +58,10 @@ export interface SettingsState {
     viewerPath: string;
     useSystemViewer: boolean;
     useSystemEditor: boolean;
+    videoEditor: string;
+    useSystemVideoEditor: boolean;
+    model3dEditor: string;
+    useSystemModel3dEditor: boolean;
     showCardTransparencyPattern: boolean;
     showPreviewTransparencyPattern: boolean;
     transparencyPattern: 'diagonal' | 'checkerboard' | 'grid';
@@ -104,6 +108,10 @@ export const DEFAULT_SETTINGS: SettingsState = {
     viewerPath: '',
     useSystemViewer: true,
     useSystemEditor: false,
+    videoEditor: '',
+    useSystemVideoEditor: false,
+    model3dEditor: '',
+    useSystemModel3dEditor: false,
     showCardTransparencyPattern: false,
     showPreviewTransparencyPattern: false,
     transparencyPattern: 'diagonal',

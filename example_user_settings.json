@@ -40,6 +40,10 @@
     "viewerPath": null,
     "useSystemViewer": null,
     "useSystemEditor": null,
+    "videoEditor": null,
+    "useSystemVideoEditor": null,
+    "model3dEditor": null,
+    "useSystemModel3dEditor": null,
     "thumbSize": null,
     "sidebarWidth": null,
     "pageMode": null

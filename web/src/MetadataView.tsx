@@ -6,7 +6,10 @@ import { hasMetadata } from './types';
 import ReactJsonView from '@microlink/react-json-view';
 import Modal from 'antd/es/modal/Modal';
 import { ComfyAppApi, BASE_Z_INDEX } from './ComfyAppApi';
-import { assetUrl } from './assetUrls';
+import { assetUrl, isNativeVideo, videoPlaybackUrl, videoPosterUrl } from './assetUrls';
+import GalleryVideoPlayer from './GalleryVideoPlayer';
+import { openWorkflowInNewTab } from './openSourceWorkflow';
+import NodeIndexOutlined from '@ant-design/icons/lib/icons/NodeIndexOutlined';
 import { useGalleryContext } from './GalleryContext';
 import Card from 'antd/es/card/Card';
 import CopyOutlined from '@ant-design/icons/lib/icons/CopyOutlined';
@@ -36,6 +39,7 @@ export function MetadataView({
     const [metaError, setMetaError] = useState(false);
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+    const [openingWorkflow, setOpeningWorkflow] = useState(false);
 
     const { mutate, currentFolder, deleteAssets, effectiveDarkMode } = useGalleryContext();
     const { token } = theme.useToken();
@@ -104,7 +108,19 @@ export function MetadataView({
     }, [expandedKeys]);
 
     // Memoize items for Descriptions
-    const items = useMemo(() => Object.entries(meta).map(([key, value]) => {
+    const items = useMemo(() => Object.entries(meta).filter(([key, value]) => {
+        if (!value) return false;
+        // Without an embedded prompt/workflow, video/audio files only have
+        // technical metadata; do not show empty Comfy parameter rows.
+        const hasComfy = !!(metadata as any)?.workflow || !!(metadata as any)?.prompt;
+        const basicKeys = new Set([
+            'Filename', 'Resolution', 'File Size', 'Date Created',
+            'Container', 'Duration', 'Video Codec', 'Frame Rate', 'Audio', 'Bitrate',
+        ]);
+        if (image.type !== 'image' && !hasComfy
+            && (value === 'N/A' || !basicKeys.has(key))) return false;
+        return true;
+    }).map(([key, value]) => {
         const isPrompt = key.toLowerCase().includes('prompt');
         return {
             label: (
@@ -141,7 +157,7 @@ export function MetadataView({
             ),
             span: 1,
         };
-    }), [meta, copiedKey, renderPromptValue]);
+    }), [meta, metadata, image.type, copiedKey, renderPromptValue]);
 
     // Memoize image copy handler
     const handleCopyImage = useCallback(async () => {
@@ -204,6 +220,23 @@ export function MetadataView({
         }
     }, [deleteAssets, image.url]);
 
+    const handleOpenWorkflow = useCallback(async () => {
+        const rawWorkflow = (metadata as any)?.workflow;
+        if (!rawWorkflow) {
+            message.error('This asset has no embedded workflow metadata');
+            return;
+        }
+        setOpeningWorkflow(true);
+        try {
+            await openWorkflowInNewTab(image.name, rawWorkflow);
+            onRequestClose?.();
+        } catch (error) {
+            message.error(`Could not open workflow: ${String(error)}`);
+        } finally {
+            setOpeningWorkflow(false);
+        }
+    }, [metadata, image.name, onRequestClose]);
+
     return (
         <div
             key={image.name}
@@ -262,6 +295,18 @@ export function MetadataView({
                             Show Raw Metadata
                         </Button>
                     </Tooltip>
+                    {(image.type === 'image' || image.type === 'media') && !!(metadata as any)?.workflow && (
+                        <Tooltip title="Open the embedded workflow in a new workflow tab">
+                            <Button
+                                type='dashed'
+                                icon={<NodeIndexOutlined />}
+                                loading={openingWorkflow}
+                                onClick={() => void handleOpenWorkflow()}
+                            >
+                                Open Workflow
+                            </Button>
+                        </Tooltip>
+                    )}
                     <Popconfirm
                         title="Delete the image"
                         description="Are you sure you want to delete this image?"
@@ -381,18 +426,9 @@ export function MetadataView({
                         />
                     )}
                     {image.type == "media" && (
-                        <video
-                            style={{
-                                objectFit: 'cover',
-                                maxWidth: 420,
-                                maxHeight: 600,
-                                borderRadius: 12,
-                                background: token.colorBgElevated,
-                            }}
-                            src={assetUrl(image)}
-                            autoPlay={true}
-                            controls={true}
-                            preload="none"
+                        <GalleryVideoPlayer
+                            src={videoPlaybackUrl(image)}
+                            poster={isNativeVideo(image) ? undefined : videoPosterUrl(image, 1200)}
                         />
                     )}
                     {image.type == "audio" && (
@@ -418,7 +454,7 @@ export function MetadataView({
                     )}
                 </div>
             </div>
-            {image.type === 'image' && (
+            {(image.type === 'image' || image.type === 'media' || image.type === 'audio') && (
                 <Card
                     style={{
                         background: token.colorBgElevated,

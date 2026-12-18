@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -131,12 +132,13 @@ def invalidate(full_path: str) -> None:
 
 
 def clear_all() -> None:
-    """Delete every thumbnail this process has seen (best effort)."""
+    """Delete every cached thumbnail, including files from earlier processes."""
     with _index_guard:
         everything = [path for paths in _index.values() for path in paths]
         _index.clear()
     for cache_file in everything:
         _walkthrough_remove(cache_file)
+    shutil.rmtree(get_cache_dir(), ignore_errors=True)
 
 
 def _validate_width(width: object) -> int:
