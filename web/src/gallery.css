@@ -17,7 +17,7 @@
     --gallery-border-strong: #d9d9d9;
     --gallery-text: rgba(0, 0, 0, 0.88);
     --gallery-text-secondary: rgba(0, 0, 0, 0.55);
-    --gallery-card-bg: #e6e9ee;
+    --gallery-card-bg: #cfd2d6;
     --gallery-hover-bg: rgba(0, 0, 0, 0.06);
     --gallery-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
     --gallery-toolbar-bg: rgba(255, 255, 255, 0.96);
@@ -336,6 +336,15 @@
     background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.28) 65%, transparent);
 }
 
+.gallery-theme.gallery-theme-light .gallery-card-footer {
+    background: linear-gradient(
+        to top,
+        rgba(230, 233, 237, 0.97),
+        rgba(220, 224, 229, 0.82) 65%,
+        transparent
+    );
+}
+
 .gallery-card-title {
     margin: 0 !important;
     color: #fff !important;
@@ -346,12 +355,29 @@
     user-select: text;
 }
 
+.gallery-theme.gallery-theme-light .gallery-card-title {
+    color: #111 !important;
+    text-shadow: none;
+}
+
 /* Keep the metadata action square regardless of how long the asset name is. */
 .gallery-card-meta {
     flex: 0 0 32px;
     width: 32px;
     min-width: 32px;
     padding: 0;
+}
+
+.gallery-theme.gallery-theme-light .gallery-card-meta.ant-btn {
+    background: #2fbf71 !important;
+    border-color: #2fbf71 !important;
+    color: #fff !important;
+}
+
+.gallery-theme.gallery-theme-light .gallery-card-meta.ant-btn:hover {
+    background: #27a862 !important;
+    border-color: #27a862 !important;
+    color: #fff !important;
 }
 
 .gallery-card-play {

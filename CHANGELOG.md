@@ -4,6 +4,13 @@ All notable changes in **ComfyUI-Gallery-Fork** relative to the upstream
 [PanicTitan/ComfyUI-Gallery](https://github.com/PanicTitan/ComfyUI-Gallery),
 starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
+## Unreleased
+
+- **Light theme cards:** the card background is 10% darker (`#cfd2d6`), the
+  footer uses a light-gray gradient lighter than the card (`#e6e9ed` base),
+  filenames use black text without the dark shadow, and the metadata button is
+  a saturated green (`#2fbf71`, hover `#27a862`).
+
 ## 2.23.0
 
 - **Card cursor:** the pointing-hand cursor appears only over the media area
