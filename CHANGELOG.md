@@ -4,8 +4,10 @@ All notable changes in **ComfyUI-Gallery-Fork** relative to the upstream
 [PanicTitan/ComfyUI-Gallery](https://github.com/PanicTitan/ComfyUI-Gallery),
 starting from upstream **2.7.1**. Maintained by **Nivarrym**.
 
-## Unreleased
+## 2.24.0
 
+- **Card hover:** hovering no longer adds a dark bottom gradient over the card
+  footer in either theme; the top action strip keeps its separating gradient.
 - **Light theme cards:** the card background is 10% darker (`#cfd2d6`), the
   footer uses a light-gray gradient lighter than the card (`#e6e9ed` base),
   filenames use black text without the dark shadow, and the metadata button is
